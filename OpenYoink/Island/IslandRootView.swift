@@ -9,20 +9,13 @@ struct IslandRootView: View {
     @Environment(IslandModuleRegistry.self) private var registry
     @Environment(IslandModuleContainer.self) private var moduleContainer
     @Environment(IslandTimerStore.self) private var timerStore
-    @Environment(PowerSourceMonitor.self) private var powerMonitor
-    @Environment(NowPlayingModuleStore.self) private var nowPlayingStore
     @Environment(SystemStatusModuleStore.self) private var systemStatusStore
-    @Environment(AIUsageModuleStore.self) private var aiUsageStore
     @Environment(FavoriteFoldersStore.self) private var favoriteFoldersStore
-    @Environment(ClipboardHistoryStore.self) private var clipboardHistoryStore
     @Environment(FavoriteFolderDropCoordinator.self) private var folderCopy
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isCompactHovering = false
-    @State private var isCompactMediaControlHovering = false
     @State private var isCollapseControlHovering = false
     @State private var isSettingsControlHovering = false
-    @State private var isSendingCompactMediaCommand = false
-    @State private var mediaAccent = ArtworkAccent.fallback
     @State private var renderedSurfaceState: IslandSurfaceState = .compact
     @State private var activeSurfaceAnimation: UUID?
     @State private var requestedSurfaceTransitionID: UInt64 = 0
@@ -118,9 +111,6 @@ struct IslandRootView: View {
                 coordinator.selectedModule = fallback
             }
         }
-        .onChange(of: nowPlayingStore.snapshot?.artworkData, initial: true) { _, data in
-            mediaAccent = ArtworkAccentExtractor.accent(from: data)
-        }
         .onChange(of: coordinator.selectedModule) { samplingContextChanged() }
         .onChange(of: coordinator.surfaceState) { samplingContextChanged() }
     }
@@ -167,9 +157,6 @@ struct IslandRootView: View {
 
     private func samplingContextChanged() {
         NotificationCenter.default.post(name: .openYoinkResourcePolicyDidChange, object: nil)
-        if coordinator.surfaceState.isExpanded, coordinator.selectedModule == .media {
-            nowPlayingStore.refresh()
-        }
     }
 
     private var collapsedSurfaceHeight: CGFloat {
@@ -207,7 +194,7 @@ struct IslandRootView: View {
 
     private var floatingIdleDot: some View {
         let activity = coordinator.primaryActivity()
-        let ring = activity?.moduleID == .media ? mediaAccent.color : activityTint(activity)
+        let ring = activityTint(activity)
         let diameter = IslandGeometryResolver.floatingDotDiameter
         return Circle()
             .fill(Color.black.opacity(0.92))
@@ -246,8 +233,6 @@ struct IslandRootView: View {
             .accessibilityLabel(Text(compactAccessibilityLabel))
             .accessibilityHint(Text("Open OpenYoink Island"))
             .help(Text("Open OpenYoink Island"))
-
-            compactMediaTransportOverlay
         }
         // The panel keeps a transparent strip below the real camera housing so
         // clicking remains easy. Only the content above draws pixels.
@@ -301,43 +286,18 @@ struct IslandRootView: View {
     @ViewBuilder
     private var compactLeading: some View {
         let activity = coordinator.primaryActivity()
-        if activity?.moduleID == .media,
-           let data = nowPlayingStore.snapshot?.artworkData,
-           let image = NSImage(data: data) {
-            CompactNowPlayingArtworkView(
-                image: image,
-                tint: mediaAccent.color,
-                isHovered: compactIsHighlighted
-            )
-                .id(nowPlayingStore.snapshot?.title)
-                .transition(.opacity.combined(with: .scale(scale: 0.86)))
-        } else {
-            Image(systemName: activity?.systemImage
-                  ?? defaultModuleDescriptor?.systemImage
-                  ?? "sparkles")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(activityTint(activity))
-                .opacity(compactIsHighlighted || activity != nil ? 1 : 0.72)
-                .accessibilityHidden(true)
-        }
+        Image(systemName: activity?.systemImage
+              ?? defaultModuleDescriptor?.systemImage
+              ?? "sparkles")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(activityTint(activity))
+            .opacity(compactIsHighlighted || activity != nil ? 1 : 0.72)
+            .accessibilityHidden(true)
     }
 
     private var compactTrailing: some View {
         Group {
-            if coordinator.primaryActivity()?.moduleID == .media,
-               let snapshot = nowPlayingStore.snapshot {
-                if nowPlayingStore.supportsTransportControls {
-                    Color.clear.frame(width: 30, height: 22)
-                } else {
-                    IslandEqualizerView(
-                        isPlaying: snapshot.isPlaying,
-                        reduceMotion: reduceMotion,
-                        tint: mediaAccent.color,
-                        rhythmSeed: mediaRhythmSeed
-                    )
-                    .scaleEffect(0.92)
-                }
-            } else if transferStore.hasVisibleActivity && !reduceMotion {
+            if transferStore.hasVisibleActivity && !reduceMotion {
                 ProgressView()
                     .controlSize(.mini)
             } else if case .running = timerStore.state {
@@ -345,19 +305,9 @@ struct IslandRootView: View {
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-            } else if let aiValue = aiUsageStore.compactValue {
-                // Chosen in Settings: AI usage outranks the shelf count but
-                // still yields to media, transfers and a running timer.
-                Text(aiValue)
-                    .font(.caption2.monospacedDigit().weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
             } else if registry.isEnabled(.shelf) {
                 Text("\(shelfStore.items.count)")
                     .font(.caption.monospacedDigit().weight(.semibold))
-            } else if registry.isEnabled(.battery), powerMonitor.snapshot.hasBattery {
-                Text("\(powerMonitor.snapshot.percentage)%")
-                    .font(.caption2.monospacedDigit().weight(.semibold))
             } else {
                 Image(systemName: "sparkles")
                     .font(.system(size: 11, weight: .semibold))
@@ -366,97 +316,6 @@ struct IslandRootView: View {
         .foregroundStyle(.white)
         .opacity(compactIsHighlighted || coordinator.primaryActivity() != nil ? 1 : 0.72)
         .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var compactMediaTransportOverlay: some View {
-        if coordinator.primaryActivity()?.moduleID == .media,
-           nowPlayingStore.snapshot != nil,
-           nowPlayingStore.supportsTransportControls {
-            if hasPhysicalNotch {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    compactMediaTransportButton
-                        .frame(width: IslandGeometryResolver.compactWingWidth,
-                               height: coordinator.currentLayout?.topInset ?? 32)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            } else {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    compactMediaTransportButton
-                        .frame(width: 44, height: 38)
-                }
-                .padding(.trailing, 4)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-    }
-
-    private var compactMediaTransportButton: some View {
-        let snapshot = nowPlayingStore.snapshot
-        let isPlaying = snapshot?.isPlaying == true
-        let showsTransportControl = isCompactMediaControlHovering || compactIsHighlighted
-        let actionLabel = isPlaying ? String(localized: "Pause") : String(localized: "Play")
-        return Button {
-            guard !isSendingCompactMediaCommand else { return }
-            isSendingCompactMediaCommand = true
-            Task {
-                defer { isSendingCompactMediaCommand = false }
-                _ = await nowPlayingStore.send(.togglePlayPause)
-            }
-        } label: {
-            ZStack {
-                IslandEqualizerView(
-                    isPlaying: isPlaying,
-                    reduceMotion: reduceMotion,
-                    tint: mediaAccent.color,
-                    rhythmSeed: mediaRhythmSeed
-                )
-                .scaleEffect(showsTransportControl ? 0.84 : 0.92)
-                .opacity(showsTransportControl ? 0 : 1)
-
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(mediaAccent.color)
-                    .frame(width: 30, height: 22)
-                    .background {
-                        Capsule()
-                            .fill(Color.white.opacity(0.10))
-                            .overlay {
-                                Capsule().strokeBorder(mediaAccent.color.opacity(0.38),
-                                                       lineWidth: 0.75)
-                            }
-                    }
-                    .scaleEffect(showsTransportControl ? 1 : 0.82)
-                    .opacity(showsTransportControl ? 1 : 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!nowPlayingStore.supportsTransportControls
-                  || isSendingCompactMediaCommand)
-        .opacity(nowPlayingStore.supportsTransportControls ? 1 : 0.46)
-        .onHover { hovering in
-            if reduceMotion {
-                isCompactMediaControlHovering = hovering
-            } else {
-                withAnimation(.easeOut(duration: 0.16)) {
-                    isCompactMediaControlHovering = hovering
-                }
-            }
-        }
-        .accessibilityLabel(Text(actionLabel))
-        .accessibilityHint(Text("Control playback without expanding the Island"))
-        .help(Text(actionLabel))
-    }
-
-    private var mediaRhythmSeed: UInt64 {
-        guard let snapshot = nowPlayingStore.snapshot else { return 0 }
-        return MusicVisualizerRhythm.seed(title: snapshot.title,
-                                          artist: snapshot.artist,
-                                          album: snapshot.album)
     }
 
     @ViewBuilder
@@ -474,11 +333,7 @@ struct IslandRootView: View {
                 }
             }
         } else {
-            if let aiSummary = aiUsageStore.compactSummary {
-                Text(aiSummary)
-                    .font(.caption2.monospacedDigit().weight(.semibold))
-                    .lineLimit(1)
-            } else if registry.isEnabled(.system),
+            if registry.isEnabled(.system),
                let cpu = systemStatusStore.snapshot.cpuUsage,
                let used = systemStatusStore.snapshot.memoryUsedBytes,
                let total = systemStatusStore.snapshot.memoryTotalBytes,
@@ -488,9 +343,6 @@ struct IslandRootView: View {
             } else if registry.isEnabled(.folders),
                       coordinator.selectedModule == .folders {
                 Text("Quick Access · \(favoriteFoldersStore.items.count)")
-                    .font(.caption2.weight(.semibold))
-            } else if registry.isEnabled(.clipboard), coordinator.selectedModule == .clipboard {
-                Text(String(localized: "Clipboard History") + " · \(clipboardHistoryStore.entries.count)")
                     .font(.caption2.weight(.semibold))
             } else {
                 Text(String(localized: "OpenYoink Island"))
@@ -772,10 +624,11 @@ struct IslandRootView: View {
 
     private var pinnedModuleSlots: [IslandModuleDescriptor?] {
         let descriptors = visibleModuleDescriptors.map(Optional.some)
+        let slotCount = min(IslandModuleConfiguration.maximumPinnedModules,
+                            registry.descriptors.count)
         return descriptors + Array(
             repeating: nil,
-            count: max(0, IslandModuleConfiguration.maximumPinnedModules
-                       - descriptors.count)
+            count: max(0, slotCount - descriptors.count)
         )
     }
 
@@ -853,7 +706,7 @@ struct IslandRootView: View {
         if let activity = coordinator.primaryActivity(), registry.isEnabled(activity.moduleID) {
             return activity.moduleID
         }
-        return defaultModuleDescriptor?.id ?? .transfers
+        return defaultModuleDescriptor?.id ?? .shelf
     }
 
     private func activityTint(_ activity: IslandActivity?) -> Color {

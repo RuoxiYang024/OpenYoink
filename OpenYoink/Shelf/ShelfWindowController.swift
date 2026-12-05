@@ -15,7 +15,6 @@ final class ShelfWindowController: NSObject {
     private let appState: AppState
 
     let settings: SettingsStore
-    let clipboardHistoryStore: ClipboardHistoryStore
 
     let store: ShelfStore
     private var emptyAutoHideRule = EmptyShelfAutoHideRule()
@@ -54,8 +53,6 @@ final class ShelfWindowController: NSObject {
     let onOpenSettings: @MainActor () -> Void
     /// the classic shelf and Island share one dependency graph and one
     /// ShelfStore, but each owns an independent panel and visibility state.
-    /// Onboarding pauses every automatic hide without touching `autoHide`.
-    private var onboardingPresentationCount = 0
     private var quickActionLayoutTask: Task<Void, Never>?
     private var classicFrameTransition = ShelfFrameTransitionState()
     private var classicVisibilityTransition = ShelfVisibilityTransitionState()
@@ -76,11 +73,6 @@ final class ShelfWindowController: NSObject {
     private func resetClassicSurfaceHeight() {
         classicResizeGeneration &+= 1
         classicReveal.pinSurfaceHeight(nil)
-    }
-
-    struct OnboardingPresentationSnapshot: Equatable, Sendable {
-        fileprivate let surface: SettingsStore.PreferredShelfSurface
-        fileprivate let wasVisible: Bool
     }
 
     lazy var keyboardRouter = ShelfKeyboardRouter(
@@ -148,7 +140,6 @@ final class ShelfWindowController: NSObject {
          shelfActionRunner: ShelfActionRunner,
          accessibilityAnnouncementCenter: AccessibilityAnnouncementCenter,
          dragStartMonitor: DragStartMonitor,
-         clipboardHistoryStore: ClipboardHistoryStore,
          onOpenSettings: @escaping @MainActor () -> Void) {
         self.appState = appState
         self.store = store
@@ -159,7 +150,6 @@ final class ShelfWindowController: NSObject {
         self.islandModules = islandModules
         self.tempFileService = tempFileService
         self.settings = settings
-        self.clipboardHistoryStore = clipboardHistoryStore
         self.dragStartMonitor = dragStartMonitor
         self.onOpenSettings = onOpenSettings
         self.classicDragOutController = classicDragOutController
@@ -184,13 +174,11 @@ final class ShelfWindowController: NSObject {
 
         classicDragOutController.onSuccessfulDrop = { [weak self] in
             guard let self,
-                  self.onboardingPresentationCount == 0,
                   self.settings.autoHide else { return }
             self.hideShelf(animated: true)
         }
         islandDragOutController.onSuccessfulDrop = { [weak self] in
             guard let self,
-                  self.onboardingPresentationCount == 0,
                   self.settings.autoHide else { return }
             self.collapseIsland(animated: true)
         }
@@ -477,33 +465,6 @@ final class ShelfWindowController: NSObject {
         islandSurface.expand(takeKeyboardFocus: takeKeyboardFocus)
     }
 
-    func beginOnboardingPresentation() -> OnboardingPresentationSnapshot {
-        let surface = effectivePreferredShelfSurface ?? .classic
-        let wasVisible = surface == .classic
-            ? appState.isShelfVisible
-            : islandActivityCoordinator.surfaceState.isExpanded
-        let snapshot = OnboardingPresentationSnapshot(surface: surface, wasVisible: wasVisible)
-        onboardingPresentationCount += 1
-        if !wasVisible {
-            if surface == .island {
-                showIslandShelf(animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-            } else {
-                showShelf(animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-            }
-        }
-        return snapshot
-    }
-
-    func endOnboardingPresentation(_ snapshot: OnboardingPresentationSnapshot) {
-        onboardingPresentationCount = max(0, onboardingPresentationCount - 1)
-        guard onboardingPresentationCount == 0, !snapshot.wasVisible else { return }
-        if snapshot.surface == .island {
-            collapseIsland(animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        } else if appState.isShelfVisible {
-            hideShelf(animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        }
-    }
-
     var visibleOrTargetFrame: CGRect {
         if effectivePreferredShelfSurface == .island {
             return islandActivityCoordinator.surfaceState.isExpanded
@@ -692,7 +653,7 @@ final class ShelfWindowController: NSObject {
         let shouldAutoHide = emptyAutoHideRule.evaluate(
             itemCount: store.items.count,
             isVisible: appState.isShelfVisible,
-            isEnabled: settings.autoHideWhenEmpty && onboardingPresentationCount == 0,
+            isEnabled: settings.autoHideWhenEmpty,
             isDragInProgress: dragStartMonitor.isDragInProgress,
             isUserRemoval: isUserRemovalInProgress
         )
@@ -707,7 +668,6 @@ final class ShelfWindowController: NSObject {
     /// ActivityStrip changes compact height but must not participate in the
     /// non-empty → empty auto-hide state machine.
     private func handleActivityVisibilityDidChange() {
-        islandModules.transfersModuleRuntime.refresh()
         applyClassicLayout()
     }
 

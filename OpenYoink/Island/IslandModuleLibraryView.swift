@@ -9,7 +9,7 @@ struct IslandModuleLibraryLayout {
 
         var title: LocalizedStringKey {
             switch self {
-            case .files: "Files & Clipboard"
+            case .files: "Files"
             case .productivity: "Productivity"
             case .system: "System"
             }
@@ -17,8 +17,8 @@ struct IslandModuleLibraryLayout {
 
         init(moduleID: IslandModuleID) {
             switch moduleID {
-            case .shelf, .transfers, .folders, .clipboard: self = .files
-            case .battery, .system: self = .system
+            case .shelf, .folders: self = .files
+            case .system: self = .system
             default: self = .productivity
             }
         }
@@ -41,7 +41,6 @@ struct IslandModuleLibraryLayout {
 struct IslandModuleLibraryView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(IslandModuleRegistry.self) private var registry
-    @Environment(AIUsageModuleStore.self) private var aiUsage
 
     let onOpenModule: (IslandModuleID) -> Void
     let onOpenSettings: () -> Void
@@ -50,12 +49,14 @@ struct IslandModuleLibraryView: View {
 
     var body: some View {
         let ids = settings.islandModuleConfiguration.pinnedModuleIDs
+            .filter { registry.descriptor(for: $0) != nil }
+        let maxPins = min(IslandModuleConfiguration.maximumPinnedModules, registry.descriptors.count)
         let layout = IslandModuleLibraryLayout(descriptors: registry.descriptors, pinnedIDs: ids)
 
         VStack(spacing: 10) {
             IslandModuleHeader(
                 title: "Module Library",
-                subtitle: String(localized: "\(ids.count) of \(IslandModuleConfiguration.maximumPinnedModules) positions pinned"),
+                subtitle: String(localized: "\(ids.count) of \(maxPins) positions pinned"),
                 systemImage: "square.grid.2x2"
             )
 
@@ -159,12 +160,6 @@ struct IslandModuleLibraryView: View {
                 Text(status)
                     .font(.caption2)
                     .foregroundStyle(IslandVisualStyle.secondaryText)
-                if enabled, let hint = availabilityHint(for: descriptor.id) {
-                    Label(hint, systemImage: "info.circle")
-                        .font(.caption2)
-                        .foregroundStyle(IslandVisualStyle.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
 
             Spacer(minLength: 4)
@@ -217,20 +212,5 @@ struct IslandModuleLibraryView: View {
                 }
             }
         }
-    }
-
-    private func availabilityHint(for id: IslandModuleID) -> String? {
-        if id == .clipboard, !settings.clipboardHistoryEnabled {
-            return String(localized: "Clipboard recording is off")
-        }
-        if id == .aiUsage {
-            switch aiUsage.status {
-            case .idle: return String(localized: "Requires TokenTracker")
-            case .notRunning: return String(localized: "TokenTracker isn't running")
-            case .failed: return String(localized: "Can't read TokenTracker")
-            case .loading, .ready: break
-            }
-        }
-        return nil
     }
 }

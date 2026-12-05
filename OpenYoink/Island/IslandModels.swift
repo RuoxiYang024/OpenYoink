@@ -4,14 +4,17 @@ import Observation
 
 extension IslandModuleID {
     static let shelf = Self(rawValue: "shelf")
-    static let transfers = Self(rawValue: "transfers")
-    static let timer = Self(rawValue: "timer")
-    static let battery = Self(rawValue: "battery")
-    static let media = Self(rawValue: "media")
-    static let system = Self(rawValue: "system")
     static let folders = Self(rawValue: "folders")
-    static let clipboard = Self(rawValue: "clipboard")
-    static let aiUsage = Self(rawValue: "aiUsage")
+    static let timer = Self(rawValue: "timer")
+    static let system = Self(rawValue: "system")
+
+    static let retiredBuiltInIDs: Set<Self> = [
+        Self(rawValue: "transfers"),
+        Self(rawValue: "battery"),
+        Self(rawValue: "media"),
+        Self(rawValue: "clipboard"),
+        Self(rawValue: "aiUsage"),
+    ]
 }
 
 enum IslandSurfaceState: Equatable, Sendable {
@@ -54,7 +57,7 @@ protocol IslandModule: AnyObject {
 final class IslandModuleRegistry {
     let descriptors = IslandModuleCatalog.descriptors
 
-    private(set) var enabledIDs: Set<IslandModuleID> = [.shelf, .transfers]
+    private(set) var enabledIDs: Set<IslandModuleID> = [.shelf, .folders, .timer, .system]
 
     func apply(settings: SettingsStore) {
         enabledIDs = Set(settings.islandModuleConfiguration.enabledModuleIDs)

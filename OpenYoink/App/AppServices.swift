@@ -26,7 +26,6 @@ final class AppServices {
     )
     private let shelfNotice = ShelfNoticeModel()
     private let transferStore = TransferStore()
-    private let onboardingDragContext = OnboardingDragContext()
 
     private lazy var initialShelfLoadResult = persistence.loadResult()
     private lazy var shelfStore = ShelfStore(items: initialShelfLoadResult.contents,
@@ -45,15 +44,6 @@ final class AppServices {
         cutMoveService: cutMoveService, promiseReceiver: promiseReceiver
     )
     let settingsStore = SettingsStore(defaults: AppServices.makeSettingsDefaults())
-    lazy var clipboardHistoryStore: ClipboardHistoryStore = {
-        let history = ClipboardHistoryStore(settings: settingsStore)
-        history.onAddToShelf = { [weak self] content in self?.shelfImporter.addHistoryToShelf(content) }
-        history.onShowWindow = { [weak self] in self?.clipboardHistoryWindowController.show() }
-        return history
-    }()
-    private lazy var clipboardHistoryWindowController = ClipboardHistoryWindowController(
-        history: clipboardHistoryStore, settings: settingsStore
-    )
     let settingsNavigation = SettingsNavigationModel()
     let launchAtLoginController = LaunchAtLoginController()
     lazy var storageManagementController = StorageManagementController(
@@ -82,15 +72,11 @@ final class AppServices {
         transferStore: transferStore
     )
 
-    lazy var updateController = UpdateController(settings: settingsStore)
-    /// Help, voluntary issue reporting and privacy-safe local diagnostics.
-    lazy var supportController = SupportController(settings: settingsStore)
-
     private lazy var dropHandler = ShelfDropHandler(
         store: shelfStore, coordinator: dropImportCoordinator, notices: shelfNotice
     )
     private lazy var islandModules = IslandModules(
-        settings: settingsStore, bookmarkService: bookmarkService, transferStore: transferStore
+        settings: settingsStore, bookmarkService: bookmarkService
     )
     private lazy var quickLookCoordinator = QuickLookCoordinator(
         store: shelfStore, bookmarkService: bookmarkService, tempFileService: tempFileService
@@ -106,8 +92,7 @@ final class AppServices {
         DragOutController(
             store: shelfStore, settings: settingsStore, recents: recentItemsService,
             bookmarkService: bookmarkService, deliveryCoordinator: deliveryCoordinator,
-            onSourceDragEnded: { [weak self] in self?.dragStartMonitor.finishDrag() },
-            tutorialTokenForItem: { [weak self] in self?.onboardingDragContext.token(for: $0) }
+            onSourceDragEnded: { [weak self] in self?.dragStartMonitor.finishDrag() }
         )
     }
 
@@ -118,24 +103,16 @@ final class AppServices {
         classicDragOutController: makeDragOutController(), islandDragOutController: makeDragOutController(),
         quickLookCoordinator: quickLookCoordinator, itemRecoveryController: itemRecoveryController,
         shelfActionRunner: shelfActionRunner, accessibilityAnnouncementCenter: accessibilityAnnouncementCenter,
-        dragStartMonitor: dragStartMonitor, clipboardHistoryStore: clipboardHistoryStore,
+        dragStartMonitor: dragStartMonitor,
         onOpenSettings: { [weak self] in self?.settingsWindowController.show(pane: .general) }
     )
-    lazy var onboardingController = OnboardingController(
+    lazy var settingsWindowController: SettingsWindowController = SettingsWindowController(
         settings: settingsStore,
-        shelfStore: shelfStore,
-        shelfWindowController: shelfWindowController,
-        importCoordinator: dropImportCoordinator,
-        dragContext: onboardingDragContext
+        hotKeyMonitor: hotKeyMonitor,
+        launchAtLoginController: launchAtLoginController,
+        storageManagementController: storageManagementController,
+        navigation: settingsNavigation
     )
-    lazy var settingsWindowController: SettingsWindowController = SettingsWindowController(settings: settingsStore,
-                                                                         hotKeyMonitor: hotKeyMonitor,
-                                                                         launchAtLoginController: launchAtLoginController,
-                                                                         updateController: updateController,
-                                                                         storageManagementController: storageManagementController,
-                                                                         navigation: settingsNavigation,
-                                                                         supportController: supportController,
-                                                                         clipboardHistoryStore: clipboardHistoryStore)
     lazy var menuBarController = MenuBarController(
         isShelfExpanded: { [weak self] in
             self?.shelfWindowController.isPreferredShelfExpanded ?? false
@@ -149,27 +126,6 @@ final class AppServices {
         },
         onShowSettings: { [weak self] in
             self?.settingsWindowController.show()
-        },
-        onShowQuickStart: { [weak self] in
-            self?.onboardingController.replay()
-        },
-        onOpenHelp: { [weak self] in
-            self?.supportController.openHelp()
-        },
-        onReportIssue: { [weak self] in
-            self?.supportController.reportIssue()
-        },
-        onCheckForUpdates: { [weak self] in
-            self?.updateController.checkForUpdates()
-        },
-        onOpenManualUpdate: { [weak self] in
-            self?.updateController.openManualDownloadPage()
-        },
-        onShowClipboardHistory: { [weak self] in
-            self?.clipboardHistoryWindowController.show()
-        },
-        onSaveClipboardImage: { [weak self] in
-            self?.shelfImporter.saveClipboardImageToShelf()
         }
     )
 
@@ -178,21 +134,8 @@ final class AppServices {
         onPress: { [weak self] in
             self?.toggleShelfForKeyboard()
         },
-        onDoublePress: { [weak self] in
-            self?.shelfImporter.saveClipboardToShelf()
-        }
-    )
-    lazy var clipboardHotKeyMonitor = HotKeyMonitor(
-        shortcut: settingsStore.clipboardHistoryShortcut, hotKeyIdentifier: 2,
-        onPress: { [weak self] in self?.clipboardHistoryWindowController.show() },
         onDoublePress: {}
     )
-    lazy var mouseShakeMonitor = MouseShakeMonitor(shouldSuppress: { [weak self] in
-        guard let self else { return false }
-        return IgnoreListService.frontmostAppIsIgnored(in: self.settingsStore.ignoredAppBundleIDs)
-    }, onTrigger: { [weak self] in
-        self?.toggleShelf()
-    })
 
     private let dragEventSource = DragEventSource()
     lazy var edgeTriggerMonitor = EdgeTriggerMonitor(eventSource: dragEventSource, shouldSuppress: { [weak self] in
@@ -250,8 +193,8 @@ final class AppServices {
         tempFileService: tempFileService, bookmarkService: bookmarkService, shelfNotice: shelfNotice
     )
     private lazy var shelfImporter = ShelfImporter(
-        shelfStore: shelfStore, dropImportCoordinator: dropImportCoordinator,
-        appState: appState, shelfNotice: shelfNotice, bookmarkService: bookmarkService,
+        shelfStore: shelfStore,
+        bookmarkService: bookmarkService,
         shelfWindowController: shelfWindowController
     )
 
@@ -328,22 +271,8 @@ final class AppServices {
 
     func applyTriggerSettings() {
         hotKeyMonitor.updateShortcut(settingsStore.hotKeyShortcut)
-        hotKeyMonitor.setDoublePressEnabled(settingsStore.hotKeyDoublePressSavesClipboard)
+        hotKeyMonitor.setDoublePressEnabled(false)
         hotKeyMonitor.setEnabled(settingsStore.hotKeyEnabled)
-        clipboardHotKeyMonitor.updateShortcut(settingsStore.clipboardHistoryShortcut)
-        clipboardHotKeyMonitor.setEnabled(settingsStore.clipboardHistoryShortcut != nil
-            && (!settingsStore.hotKeyEnabled || settingsStore.clipboardHistoryShortcut != settingsStore.hotKeyShortcut))
-        clipboardHistoryStore.shortcutRegistrationError = settingsStore.hotKeyEnabled
-            && settingsStore.clipboardHistoryShortcut != nil
-            && settingsStore.clipboardHistoryShortcut == settingsStore.hotKeyShortcut
-            ? String(localized: "Choose a history shortcut different from the shelf shortcut.")
-            : clipboardHotKeyMonitor.registrationError
-
-        if settingsStore.shakeTriggerEnabled {
-            mouseShakeMonitor.start(parameters: settingsStore.shakeSensitivity.shakeParameters)
-        } else {
-            mouseShakeMonitor.stop()
-        }
 
         let classicActive = settingsStore.classicShelfEnabled
         let edgeActive = classicActive
@@ -378,8 +307,6 @@ final class AppServices {
 
     func stopTriggers() {
         hotKeyMonitor.setEnabled(false)
-        clipboardHotKeyMonitor.setEnabled(false)
-        mouseShakeMonitor.stop()
         edgeTriggerMonitor.stop()
         dragStartMonitor.stop()
     }

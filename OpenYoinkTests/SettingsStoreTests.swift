@@ -97,10 +97,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.shelfWidth, 320)
         XCTAssertFalse(store.autoHide)
         XCTAssertTrue(store.keepShelfOpenAfterDrop)
-        XCTAssertEqual(store.dragOutRemovalPolicy, .keep)
+        XCTAssertEqual(store.dragOutRemovalPolicy, .remove)
         XCTAssertEqual(store.language, .system)
-        XCTAssertEqual(store.onboardingVersion, 0)
-        XCTAssertFalse(store.hadPersistedOnboardingVersion)
         XCTAssertEqual(store.shelfPresentationMode, .classic)
         XCTAssertEqual(store.shelfPlacement, .right)
         XCTAssertTrue(store.classicShelfEnabled)
@@ -109,17 +107,15 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.islandShelfEnabled)
         XCTAssertEqual(store.preferredShelfSurface, .island)
         XCTAssertEqual(store.effectivePreferredShelfSurface, .classic)
-        XCTAssertFalse(store.islandHoverRevealEnabled)
+        XCTAssertTrue(store.islandHoverRevealEnabled)
         XCTAssertFalse(store.islandDragApproachEnabled)
         XCTAssertTrue(store.islandTimerEnabled)
-        XCTAssertTrue(store.islandBatteryEnabled)
-        XCTAssertFalse(store.islandMediaEnabled)
-        XCTAssertFalse(store.isIslandModuleEnabled(.folders))
-        XCTAssertFalse(store.isIslandModulePinned(.folders))
+        XCTAssertTrue(store.isIslandModuleEnabled(.folders))
+        XCTAssertTrue(store.isIslandModulePinned(.folders))
         XCTAssertEqual(store.islandModuleConfiguration.enabledModuleIDs,
-                       [.shelf, .transfers, .timer, .battery, .system])
+                       [.shelf, .folders, .timer, .system])
         XCTAssertEqual(store.islandModuleConfiguration.pinnedModuleIDs,
-                       [.shelf, .timer, .system])
+                       [.shelf, .folders, .timer, .system])
     }
 
     func testExistingUserKeepsSuccessfulDropBehaviorWithoutNewPreference() throws {
@@ -143,21 +139,33 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.autoHideWhenEmpty)
     }
 
-    func testExistingUserMigratesLegacyModuleOrderWithoutEnablingSystem() throws {
+    func testExistingUserMigratesLegacyModulesToSlimCatalog() throws {
         let (defaults, name) = try makeSuite()
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(1, forKey: "OpenYoink.onboardingVersion")
         defaults.set(true, forKey: "OpenYoink.islandShelfEnabled")
-        defaults.set(true, forKey: "OpenYoink.islandMediaEnabled")
         defaults.set(true, forKey: "OpenYoink.islandTimerEnabled")
-        defaults.set(false, forKey: "OpenYoink.islandBatteryEnabled")
 
         let store = SettingsStore(defaults: defaults)
         XCTAssertEqual(store.islandModuleConfiguration.enabledModuleIDs,
-                       [.shelf, .media, .transfers, .timer])
+                       [.shelf, .folders, .timer, .system])
         XCTAssertEqual(store.islandModuleConfiguration.pinnedModuleIDs,
-                       [.shelf, .media, .transfers, .timer])
-        XCTAssertFalse(store.isIslandModuleEnabled(.system))
+                       [.shelf, .folders, .timer, .system])
+    }
+
+    func testRetiredBuiltInModulesArePrunedOnLoad() throws {
+        let (defaults, name) = try makeSuite()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let configuration = IslandModuleConfiguration(
+            enabledModuleIDs: [.shelf, "transfers", "battery", "media", "clipboard", "aiUsage", .timer],
+            pinnedModuleIDs: [.shelf, "media", "clipboard", .timer]
+        )
+        defaults.set(try JSONEncoder().encode(configuration),
+                     forKey: "OpenYoink.islandModuleConfiguration")
+
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.islandModuleConfiguration.enabledModuleIDs, [.shelf, .timer])
+        XCTAssertEqual(store.islandModuleConfiguration.pinnedModuleIDs, [.shelf, .timer])
     }
 
     func testUnknownModuleIDsSurviveReloadAndRuntimeEdits() throws {
@@ -184,27 +192,27 @@ final class SettingsStoreTests: XCTestCase {
         let store = SettingsStore(defaults: defaults)
 
         store.setIslandModuleEnabled(false, id: .timer)
-        store.setIslandModuleEnabled(true, id: .media)
+        store.setIslandModuleEnabled(false, id: .shelf)
 
         XCTAssertFalse(defaults.bool(forKey: "OpenYoink.islandTimerEnabled"))
-        XCTAssertTrue(defaults.bool(forKey: "OpenYoink.islandMediaEnabled"))
+        XCTAssertFalse(defaults.bool(forKey: "OpenYoink.islandShelfEnabled"))
     }
 
     func testLoadingPrimaryConfigurationRefreshesLegacyShadowKeys() throws {
         let (defaults, name) = try makeSuite()
         defer { defaults.removePersistentDomain(forName: name) }
         let configuration = IslandModuleConfiguration(
-            enabledModuleIDs: [.transfers, .media], pinnedModuleIDs: [.media]
+            enabledModuleIDs: [.folders, .system], pinnedModuleIDs: [.folders]
         )
         defaults.set(try JSONEncoder().encode(configuration),
                      forKey: "OpenYoink.islandModuleConfiguration")
         defaults.set(true, forKey: "OpenYoink.islandTimerEnabled")
-        defaults.set(false, forKey: "OpenYoink.islandMediaEnabled")
+        defaults.set(true, forKey: "OpenYoink.islandShelfEnabled")
 
         _ = SettingsStore(defaults: defaults)
 
         XCTAssertFalse(defaults.bool(forKey: "OpenYoink.islandTimerEnabled"))
-        XCTAssertTrue(defaults.bool(forKey: "OpenYoink.islandMediaEnabled"))
+        XCTAssertFalse(defaults.bool(forKey: "OpenYoink.islandShelfEnabled"))
     }
 
     func testCorruptModuleConfigurationIsBackedUpWithoutBeingOverwritten() throws {
@@ -243,22 +251,16 @@ final class SettingsStoreTests: XCTestCase {
         let store = SettingsStore(defaults: defaults)
         store.shelfPlacement = .island
         store.islandDisplayTarget = .display("display-uuid")
-        store.islandHoverRevealEnabled = true
+        store.islandHoverRevealEnabled = false
         store.islandDragApproachEnabled = true
         store.islandTimerEnabled = false
-        store.islandBatteryEnabled = false
-        store.islandFullChargeAlertEnabled = true
-        store.islandMediaEnabled = true
 
         let reloaded = SettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.shelfPresentationMode, .island)
         XCTAssertEqual(reloaded.islandDisplayTarget, .display("display-uuid"))
-        XCTAssertTrue(reloaded.islandHoverRevealEnabled)
+        XCTAssertFalse(reloaded.islandHoverRevealEnabled)
         XCTAssertTrue(reloaded.islandDragApproachEnabled)
         XCTAssertFalse(reloaded.islandTimerEnabled)
-        XCTAssertFalse(reloaded.islandBatteryEnabled)
-        XCTAssertTrue(reloaded.islandFullChargeAlertEnabled)
-        XCTAssertTrue(reloaded.islandMediaEnabled)
     }
 
     func testIslandDisplayTargetCanSwitchBackToAutomatic() throws {
@@ -350,18 +352,6 @@ final class SettingsStoreTests: XCTestCase {
 
         store.islandEnabled = true
         XCTAssertEqual(store.effectivePreferredShelfSurface, .island)
-    }
-
-    func testOnboardingVersionPersistsAndKeepsExplicitState() throws {
-        let (defaults, name) = try makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
-        let store = SettingsStore(defaults: defaults)
-        store.onboardingVersion = 1
-
-        let reloaded = SettingsStore(defaults: defaults)
-        XCTAssertEqual(reloaded.onboardingVersion, 1)
-        XCTAssertTrue(reloaded.hadPersistedOnboardingVersion)
     }
 
     // MARK: - Custom shelf frame

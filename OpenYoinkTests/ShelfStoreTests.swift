@@ -176,6 +176,53 @@ final class ShelfStoreTests: XCTestCase {
         XCTAssertTrue(recents.entries.isEmpty)
     }
 
+    func testNormalDragOut_removesByDefault_whileCommandKeepsOnShelf() throws {
+        let suiteName = "OpenYoinkTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = SettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.dragOutRemovalPolicy, .remove)
+
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let a = makeItem("normal-drag")
+        let b = makeItem("cmd-start-drag")
+        let c = makeItem("cmd-drop-drag")
+        let store = ShelfStore(items: [a, b, c])
+        let recents = RecentItemsService(directoryURL: directory)
+
+        let keepAtStart = DragSessionController(
+            contents: DragOutContents(items: [b], topLevelIDs: [b.id]),
+            store: store,
+            settings: settings,
+            recents: recents,
+            keepOnShelfWhenDropped: true
+        )
+        keepAtStart.completeDrag(operation: .copy)
+        XCTAssertNotNil(store.item(withID: b.id))
+        XCTAssertTrue(recents.entries.isEmpty)
+
+        let keepAtDrop = DragSessionController(
+            contents: DragOutContents(items: [c], topLevelIDs: [c.id]),
+            store: store,
+            settings: settings,
+            recents: recents
+        )
+        keepAtDrop.completeDrag(operation: .copy, commandHeldAtDrop: true)
+        XCTAssertNotNil(store.item(withID: c.id))
+        XCTAssertTrue(recents.entries.isEmpty)
+
+        let normal = DragSessionController(
+            contents: DragOutContents(items: [a], topLevelIDs: [a.id]),
+            store: store,
+            settings: settings,
+            recents: recents
+        )
+        normal.completeDrag(operation: .copy)
+        XCTAssertNil(store.item(withID: a.id))
+        XCTAssertEqual(recents.entries.map(\.displayName), ["normal-drag"])
+    }
+
     func testTutorialItem_cannotBeReorderedOnShelf() throws {
         let suiteName = "OpenYoinkTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

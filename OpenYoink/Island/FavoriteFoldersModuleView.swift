@@ -53,8 +53,8 @@ struct FavoriteFoldersModuleView: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.14),
                            value: isAddButtonHovering)
-                .accessibilityLabel(Text("Add folders"))
-                .help(Text("Add folders"))
+                .accessibilityLabel(Text("Add files or folders"))
+                .help(Text("Add files or folders"))
             }
 
             if let noticeMessage = store.noticeMessage {
@@ -62,8 +62,8 @@ struct FavoriteFoldersModuleView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             HStack(spacing: 6) {
-                Image(systemName: "folder.badge.plus")
-                Text("Drop a folder here to add a favorite")
+                Image(systemName: "plus.rectangle.on.folder")
+                Text("Drop a file or folder here to add a favorite")
                 Spacer(minLength: 0)
             }
             .font(.caption).foregroundStyle(IslandVisualStyle.secondaryText)
@@ -84,8 +84,8 @@ struct FavoriteFoldersModuleView: View {
 
             if store.items.isEmpty {
                 IslandEmptyState(
-                    title: "No favorite folders",
-                    message: "Add folders you open often.",
+                    title: "No favorites",
+                    message: "Add files or folders you open often.",
                     systemImage: "folder.badge.plus"
                 )
             } else {
@@ -149,8 +149,8 @@ struct FavoriteFoldersModuleView: View {
     }
 
     private var headerSubtitle: String {
-        if store.items.isEmpty { return String(localized: "Favorite folders") }
-        return String(localized: "Favorite folders") + " · \(store.items.count)"
+        if store.items.isEmpty { return String(localized: "Files & folders") }
+        return String(localized: "Files & folders") + " · \(store.items.count)"
     }
 
     private var renameAlertPresented: Binding<Bool> {
@@ -192,11 +192,10 @@ struct FavoriteFoldersModuleView: View {
     private func chooseFolders() {
         guard addPanel == nil else { return }
         let panel = NSOpenPanel()
-        panel.title = String(localized: "Add Folders to Quick Access")
+        panel.title = String(localized: "Add to Quick Access")
         panel.prompt = String(localized: "Add")
-        panel.allowedContentTypes = [.folder]
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.canCreateDirectories = false
         panel.allowsMultipleSelection = true
         panel.treatsFilePackagesAsDirectories = false
@@ -228,7 +227,7 @@ private struct FavoriteFolderTile: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: isUnavailable ? "folder.badge.questionmark" : "folder.fill")
+            Image(systemName: iconSystemName)
                 .font(.system(size: 23, weight: .medium))
                 .foregroundStyle(isUnavailable ? Color.orange : Color.accentColor)
                 .frame(width: 30)
@@ -377,16 +376,23 @@ private struct FavoriteFolderTile: View {
         }
     }
 
+    private var iconSystemName: String {
+        if isUnavailable {
+            return item.isDirectory ? "folder.badge.questionmark" : "questionmark.app.dashed"
+        }
+        if item.isDirectory { return "folder.fill" }
+        return item.lastKnownPath.lowercased().hasSuffix(".app") ? "app.fill" : "doc.fill"
+    }
+
     private func locateAgain() {
         guard activePanel == nil else { return }
         let panel = NSOpenPanel()
-        panel.title = String(localized: "Locate Favorite Folder")
+        panel.title = String(localized: "Locate Favorite")
         panel.prompt = String(localized: "Reconnect")
-        panel.allowedContentTypes = [.folder]
-        panel.directoryURL = URL(fileURLWithPath: item.lastKnownPath, isDirectory: true)
+        panel.directoryURL = URL(fileURLWithPath: item.lastKnownPath, isDirectory: item.isDirectory)
             .deletingLastPathComponent()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.treatsFilePackagesAsDirectories = false
         activePanel = panel

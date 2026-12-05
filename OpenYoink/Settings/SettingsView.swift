@@ -357,14 +357,6 @@ private struct TriggerSettingsTab: View {
                     }
                 }
 
-                // Double-click to save the clipboard. While on, a single click waits for
-                // the double-click window, as the footnote explains; off means no delay.
-                Toggle("Double-press saves clipboard", isOn: $settings.hotKeyDoublePressSavesClipboard)
-                    .disabled(!settings.hotKeyEnabled)
-                Text("When enabled, a single press toggles the shelf after a brief delay (0.3 s) so a double press can be recognized.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
                 if let error = hotKeyMonitor.registrationError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
@@ -396,16 +388,6 @@ private struct TriggerSettingsTab: View {
                 Text("Drag triggers stay silent while an ignored app is frontmost.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            Section("Mouse Shake") {
-                Toggle("Shake the mouse to show the shelf", isOn: $settings.shakeTriggerEnabled)
-                Picker("Sensitivity", selection: $settings.shakeSensitivity) {
-                    Text("Low").tag(TriggerSensitivity.low)
-                    Text("Medium").tag(TriggerSensitivity.medium)
-                    Text("High").tag(TriggerSensitivity.high)
-                }
-                .disabled(!settings.shakeTriggerEnabled)
             }
         }
     }
@@ -479,7 +461,7 @@ private struct IgnoredAppsSettingsTab: View {
             } header: {
                 Text("Ignored Apps")
             } footer: {
-                Text("Shake and drag triggers stay silent while one of these apps is frontmost. The global hot key is never filtered.")
+                Text("Drag triggers stay silent while one of these apps is frontmost. The global hot key is never filtered.")
                     .font(.caption)
             }
         }
@@ -549,9 +531,6 @@ private struct IgnoredAppRow: View {
 // MARK: - About
 
 private struct AboutSettingsTab: View {
-    @Environment(SupportController.self) private var support
-    @State private var didCopyDiagnostics = false
-
     private var versionString: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? String(localized: "Unknown")
@@ -567,36 +546,11 @@ private struct AboutSettingsTab: View {
             }
 
             Section("Acknowledgments") {
-                Text("Open-Yoink is an independent clean-room implementation crafted for macOS. Bundled third-party components are Sparkle (MIT) for updates and mediaremote-adapter (BSD 3-Clause) for the optional local Now Playing module. A complete attribution record is available in THIRD_PARTY_NOTICES.md in the source repository.")
+                Text("Open-Yoink is an independent clean-room implementation crafted for macOS. This slim build runs fully offline inside the App Sandbox with no bundled third-party frameworks.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-
-            Section("Support") {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { supportButtons }
-                    VStack(alignment: .leading, spacing: 8) { supportButtons }
-                }
-                Text("Diagnostics include only the app version, macOS, architecture, and relevant setting states. They never include file names, paths, clipboard data, shelf contents, or user identifiers.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
-    }
-
-    @ViewBuilder
-    private var supportButtons: some View {
-        Button("Usage Help") { support.openHelp() }
-            .accessibilityIdentifier("settings.support.help")
-        Button("Report an Issue…") { support.reportIssue() }
-            .accessibilityIdentifier("settings.support.report")
-        Button(didCopyDiagnostics
-               ? String(localized: "Copied")
-               : String(localized: "Copy Diagnostic Summary")) {
-            didCopyDiagnostics = support.copyDiagnosticSummary()
-        }
-        .accessibilityIdentifier("settings.support.copyDiagnostics")
     }
 }

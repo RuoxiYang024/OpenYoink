@@ -3,25 +3,13 @@ import Combine
 import SwiftUI
 
 struct GeneralSettingsTab: View {
-    @Environment(ClipboardHistoryStore.self) private var history
     @Environment(SettingsStore.self) private var settings
     @Environment(LaunchAtLoginController.self) private var launchAtLoginController
-    @Environment(UpdateController.self) private var updateController
     @State private var islandScreens: [IslandScreenCatalog.Option] = []
-    @State private var pendingPreset: WorkflowPreset?
 
     var body: some View {
         @Bindable var settings = settings
         SettingsForm {
-            Section("Workflow Presets") {
-                Menu("Apply a Preset…") {
-                    ForEach(WorkflowPreset.allCases) { preset in
-                        Button(preset.title) { pendingPreset = preset }
-                    }
-                }
-                Text("Presets change modules and reveal behavior. Your files, history and recording choice are kept.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             Section("Startup") {
                 Toggle("Launch OpenYoink at login", isOn: Binding(
                     get: { launchAtLoginController.isRequested },
@@ -64,7 +52,6 @@ struct GeneralSettingsTab: View {
                 }
 
                 if settings.classicShelfEnabled && settings.shelfPosition == .custom {
-
                     Text("Drag the shelf by its title bar to place it anywhere. The edge trigger is unavailable in custom mode.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -87,12 +74,8 @@ struct GeneralSettingsTab: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    // Hides the shelf when it becomes empty (a shelf opened empty is unaffected).
                     Toggle("Hide automatically when empty", isOn: $settings.autoHideWhenEmpty)
 
-                    // The tab shows on the screen edge only while the shelf is hidden (the
-                    // open shelf's invisible outer zone collapses it from the same spot).
-                    // Without an attached edge (custom) it has no effect, as the footnote says.
                     Toggle("Show edge tab while shelf is hidden", isOn: $settings.edgeTabEnabled)
                     Text("Click the tab to show the shelf, drag it along the edge to reposition, or drop files onto it. Not shown in custom position mode.")
                         .font(.caption)
@@ -108,14 +91,13 @@ struct GeneralSettingsTab: View {
                 }
 
                 Picker("After dragging out", selection: $settings.dragOutRemovalPolicy) {
-                    Text("Keep on Shelf").tag(SettingsStore.DragOutRemovalPolicy.keep)
                     Text("Remove").tag(SettingsStore.DragOutRemovalPolicy.remove)
+                    Text("Keep on Shelf").tag(SettingsStore.DragOutRemovalPolicy.keep)
                     Text("Ask Every Time").tag(SettingsStore.DragOutRemovalPolicy.ask)
                 }
                 .accessibilityIdentifier("settings.dragOutRemovalPolicy")
 
-                // How the two drop modes work (static text).
-                Text("Dropping files keeps a reference. Hold ⌘ while dropping to move the original into the shelf — the original goes to the Trash, so it can be restored.")
+                Text("Dropping files always keeps a reference without moving or deleting originals. Hold ⌘ while dragging out to keep the item on the shelf.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -178,69 +160,19 @@ struct GeneralSettingsTab: View {
                             Text("The Island Shelf and Side Shelf use the same items. Turning this module off never deletes them.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                        case .battery:
-                            if settings.isIslandModuleEnabled(.battery) {
-                                Toggle("Notify when fully charged",
-                                       isOn: $settings.islandFullChargeAlertEnabled)
-                            }
                         case .system:
                             Text("System status is read-only and never terminates apps, cleans disks, controls fans, or reads private sensors.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                        case .media:
-                            Text("Shows artwork and controls from the active media player. Processing stays on this Mac; compatibility can vary after macOS updates.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        case .aiUsage:
-                            if settings.isIslandModuleEnabled(.aiUsage) {
-                                Picker("Show in compact Island", selection: $settings.aiUsageCompactMetric) {
-                                    Text("Nothing").tag(AIUsageCompactMetric.off)
-                                    Text("Today's spend").tag(AIUsageCompactMetric.todayCost)
-                                    Text("Today's tokens").tag(AIUsageCompactMetric.todayTokens)
-                                    Text("Highest limit usage").tag(AIUsageCompactMetric.tightestLimit)
-                                }
-                                .pickerStyle(.menu)
-                                Toggle("Notify at 80% and 95% of a usage limit",
-                                       isOn: $settings.aiUsageLimitAlertsEnabled)
-                            }
-                            HStack(spacing: 4) {
-                                Text("Token usage, spend and plan limits come from TokenTracker, a free, open-source app. It needs to be running.")
-                                Link("Get TokenTracker", destination: TokenTrackerClient.projectURL)
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                         default:
                             EmptyView()
                         }
                     }
 
-                    Text("Open the Island module library to drag the five pinned positions into order.")
+                    Text("Open the Island module library to drag pinned positions into order.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
-
-            Section("Clipboard History") {
-                Toggle("Record Clipboard", isOn: $settings.clipboardHistoryEnabled)
-                Toggle("Pause Recording", isOn: $settings.clipboardHistoryPaused)
-                    .disabled(!settings.clipboardHistoryEnabled)
-                Picker("Keep History", selection: $settings.clipboardHistoryRetentionDays) {
-                    Text("1 Day").tag(1)
-                    Text("7 Days").tag(7)
-                    Text("30 Days").tag(30)
-                }
-                Picker("History Limit", selection: $settings.clipboardHistoryEntryLimit) {
-                    ForEach(ClipboardHistoryPolicy.supportedEntryLimits, id: \.self) { Text("\($0)").tag($0) }
-                }
-                LabeledContent("History Shortcut") { ShortcutRecorderView(shortcut: $settings.clipboardHistoryShortcut) }
-                if let error = history.shortcutRegistrationError {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                }
-                Text("Favorites do not expire. Up to 30 favorites and 20 MiB total are kept on this Mac. Privacy markers and ignored apps are skipped; unmarked sensitive text may still be recorded.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("Turning recording off keeps saved history. Clear history to delete it.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button("Clipboard History…") { history.onShowWindow?() }
             }
 
             Section("Language") {
@@ -250,43 +182,12 @@ struct GeneralSettingsTab: View {
                     Text("中文").tag(SettingsStore.LanguagePreference.chinese)
                 }
                 .accessibilityIdentifier("settings.language")
-                // The AppleLanguages override applies at the very start of launch
-                // (applicationWillFinishLaunching), so a change needs a relaunch.
                 Text("Takes effect after relaunch.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            // Automatic update checks (the app's only network use; manual checks are
-// in the menu bar menu).
-            Section("Updates") {
-                Toggle("Automatically check for updates", isOn: $settings.autoUpdateCheckEnabled)
-                Text("Update checks contact GitHub Pages and releases only; nothing else uses the network.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if case .error(let message) = updateController.status {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                    Button("Download Latest Release…") {
-                        updateController.openManualDownloadPage()
-                    }
-                }
-            }
         }
         .onAppear { launchAtLoginController.refresh() }
-        .alert("Apply Workflow Preset?", isPresented: Binding(
-            get: { pendingPreset != nil }, set: { if !$0 { pendingPreset = nil } }
-        )) {
-            Button("Cancel", role: .cancel) { pendingPreset = nil }
-            Button("Apply") {
-                if let preset = pendingPreset { settings.applyWorkflowPreset(preset) }
-                pendingPreset = nil
-            }
-        } message: {
-            Text(pendingPreset?.detail ?? "")
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             launchAtLoginController.refresh()
         }
@@ -306,7 +207,11 @@ struct GeneralSettingsTab: View {
         let id = descriptor.id
         let enabled = settings.isIslandModuleEnabled(id)
         let pinned = settings.isIslandModulePinned(id)
-        let pinnedCount = settings.islandModuleConfiguration.pinnedModuleIDs.count
+        let maxPins = min(IslandModuleConfiguration.maximumPinnedModules,
+                          IslandModuleCatalog.descriptors.count)
+        let pinnedCount = settings.islandModuleConfiguration.pinnedModuleIDs
+            .filter { candidate in IslandModuleCatalog.descriptors.contains { $0.id == candidate } }
+            .count
         return HStack {
             Toggle(descriptor.title, isOn: Binding(
                 get: { settings.isIslandModuleEnabled(id) },
@@ -319,7 +224,7 @@ struct GeneralSettingsTab: View {
                 Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.fill" : "pin")
             }
             .buttonStyle(.borderless)
-            .disabled(!enabled || (!pinned && pinnedCount >= 5))
+            .disabled(!enabled || (!pinned && pinnedCount >= maxPins))
         }
     }
 

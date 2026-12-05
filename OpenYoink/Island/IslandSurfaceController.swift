@@ -12,7 +12,6 @@ final class IslandSurfaceController: NSObject {
     private var islandActivityCoordinator: IslandActivityCoordinator { modules.islandActivityCoordinator }
     private var islandModuleRegistry: IslandModuleRegistry { modules.islandModuleRegistry }
     private var islandModuleContainer: IslandModuleContainer { modules.islandModuleContainer }
-    private var nowPlayingModuleStore: NowPlayingModuleStore { modules.nowPlayingModuleStore }
 
     private struct PointerEvent: Sendable {
         let mouse: MouseEventSample
@@ -325,7 +324,7 @@ final class IslandSurfaceController: NSObject {
     private func startEnabledIslandModules() {
         if !islandModuleRegistry.isEnabled(islandActivityCoordinator.selectedModule) {
             islandActivityCoordinator.selectedModule =
-                islandModuleRegistry.enabledDescriptors.first?.id ?? .transfers
+                islandModuleRegistry.enabledDescriptors.first?.id ?? .shelf
         }
         islandModuleContainer.apply(
             configuration: settings.islandModuleConfiguration,
@@ -410,9 +409,6 @@ final class IslandSurfaceController: NSObject {
             if !islandActivityCoordinator.surfaceState.isExpanded {
                 let layout = islandLayout(at: point)
                 guard interactiveCompactFrame(for: layout).contains(point) else { return }
-                // The right music wing owns a direct play/pause action. Let
-                // its SwiftUI button consume the click instead of expanding.
-                guard !isCompactMediaTransportHit(point, layout: layout) else { return }
                 islandActivityCoordinator.currentLayout = layout
                 islandActivityCoordinator.show(module: effectiveIslandOpenModule)
                 return
@@ -482,23 +478,6 @@ final class IslandSurfaceController: NSObject {
         if islandModuleRegistry.isEnabled(islandActivityCoordinator.selectedModule) {
             return islandActivityCoordinator.selectedModule
         }
-        return islandModuleRegistry.enabledDescriptors.first?.id ?? .transfers
-    }
-
-    private func isCompactMediaTransportHit(
-        _ point: CGPoint,
-        layout: IslandGeometryResolver.Layout
-    ) -> Bool {
-        guard islandActivityCoordinator.primaryActivity()?.moduleID == .media,
-              nowPlayingModuleStore.snapshot != nil,
-              nowPlayingModuleStore.supportsTransportControls else { return false }
-        let controlWidth = layout.hasPhysicalNotch
-            ? IslandGeometryResolver.compactWingWidth
-            : 48
-        let frame = CGRect(x: layout.compactFrame.maxX - controlWidth,
-                           y: layout.compactFrame.minY,
-                           width: controlWidth,
-                           height: layout.compactFrame.height)
-        return frame.contains(point)
+        return islandModuleRegistry.enabledDescriptors.first?.id ?? .shelf
     }
 }

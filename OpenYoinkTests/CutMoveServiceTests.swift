@@ -221,97 +221,56 @@ final class CutMoveServiceTests: XCTestCase {
         XCTAssertEqual(try managedDirectoryContents(context), [], "Refusing a managed move must leave no copy.")
     }
 
-    func testDropMode_commandWithFileURL_isMove() {
+    func testDropMode_commandWithFileURL_remainsCopyBecauseCutDropIsDisabled() {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("OpenYoinkTests-\(UUID().uuidString)"))
         pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/a.txt") as NSURL])
-        XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: .command), .move)
-        XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: [.command, .option]), .move,
-                       "Command still selects move alongside other modifiers.")
+        XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: .command), .copy)
+        XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: [.command, .option]), .copy)
     }
 
     func testDropMode_withoutCommand_isCopy() {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("OpenYoinkTests-\(UUID().uuidString)"))
         pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/a.txt") as NSURL])
         XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: []), .copy)
-        XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: .option), .copy,
-                       "Option leaves the drop in copy mode.")
+        XCTAssertEqual(DropImportCoordinator.dropMode(for: pasteboard, modifiers: .option), .copy)
     }
 
     func testDropMode_commandWithNonFileContent_isCopy() {
         let text = NSPasteboard(name: NSPasteboard.Name("OpenYoinkTests-\(UUID().uuidString)"))
         text.writeObjects(["hello" as NSString])
-        XCTAssertEqual(DropImportCoordinator.dropMode(for: text, modifiers: .command), .copy,
-                       "Command leaves a text drop in copy mode.")
+        XCTAssertEqual(DropImportCoordinator.dropMode(for: text, modifiers: .command), .copy)
 
         let url = NSPasteboard(name: NSPasteboard.Name("OpenYoinkTests-\(UUID().uuidString)"))
         url.declareTypes([PasteboardTypes.url], owner: nil)
         url.setString("https://www.apple.com", forType: PasteboardTypes.url)
-        XCTAssertEqual(DropImportCoordinator.dropMode(for: url, modifiers: .command), .copy,
-                       "Command leaves a web URL drop in copy mode.")
+        XCTAssertEqual(DropImportCoordinator.dropMode(for: url, modifiers: .command), .copy)
     }
 
-    func testImport_moveMode_perFileIndependentOutcomes() async throws {
+    func testImport_moveMode_isIgnoredAndReferencesOriginals() throws {
         var context = makeContext()
         defer { context.cleanup() }
-        let movable = try makeSourceFile(in: &context, named: "movable.txt")
-        let stuck = try makeSourceFile(in: &context, named: "stuck.txt")
-        struct TrashRefused: Error {}
-        let noticeCenter = ShelfNoticeModel()
-        let service = CutMoveService(
-            tempFileService: context.tempFileService,
-            bookmarkService: context.bookmarkService,
-            containerURL: context.containerURL,
-            trashOriginal: { url in
-                if url.lastPathComponent.contains("stuck") {
-                    throw TrashRefused()
-                }
-                try FileManager.default.removeItem(at: url)
-            }
-        )
+        let source = try makeSourceFile(in: &context, named: "untouched.txt")
+        let trashed = Mutex<[URL]>([])
+        let service = makeService(context: context) { url in
+            trashed.withLock { $0.append(url) }
+            try FileManager.default.removeItem(at: url)
+        }
         let coordinator = DropImportCoordinator(
             bookmarkService: context.bookmarkService,
             tempFileService: context.tempFileService,
-            noticeCenter: noticeCenter,
             cutMoveService: service
         )
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("OpenYoinkTests-\(UUID().uuidString)"))
-        pasteboard.writeObjects([movable as NSURL, stuck as NSURL])
+        pasteboard.writeObjects([source as NSURL])
 
-        var received: [ShelfItem] = []
-        let completion = expectation(description: "both background managed moves finish")
-        completion.expectedFulfillmentCount = 2
-        let collect: @MainActor (ShelfItem) -> Void = { item in
-            received.append(item)
-            completion.fulfill()
-        }
-        let result = coordinator.importItems(
-            from: pasteboard,
-            mode: .move,
-            onManagedMoveReady: { item in
-                collect(item)
-                return true
-            },
-            onAsyncItemReady: collect
-        )
+        let result = coordinator.importItems(from: pasteboard, mode: .move) { _ in }
 
-        XCTAssertTrue(result.items.isEmpty)
-        XCTAssertEqual(result.pendingMaterializations, 2)
-        await fulfillment(of: [completion], timeout: 3)
-
-        XCTAssertEqual(received.count, 2)
-        XCTAssertTrue(received[0].isCut, "the one that trashed is moved in")
-        XCTAssertFalse(received[1].isCut, "the one that failed to trash becomes a reference")
-        XCTAssertEqual(received[1].path, stuck.path)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: stuck.path), "the failed file stays as it was")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: movable.path), "the moved file's original location is gone")
-        guard case .partiallySucceeded(let successCount, let failures) =
-            coordinator.transferStore.currentTask?.phase else {
-            return XCTFail("A managed move fallback should produce an actionable batch warning.")
-        }
-        XCTAssertEqual(successCount, 2, "both the moved item and the safe fallback reference joined the shelf")
-        XCTAssertEqual(failures.count, 1)
-        XCTAssertEqual(failures[0].reason, .managedMoveFellBackToReference)
-        XCTAssertNil(noticeCenter.message, "batch status is shown by the activity strip alone, no duplicate notice")
+        let item = try XCTUnwrap(result.items.first)
+        XCTAssertEqual(result.pendingMaterializations, 0)
+        XCTAssertFalse(item.isCut)
+        XCTAssertEqual(item.path, source.path)
+        XCTAssertEqual(trashed.withLock { $0 }, [], "Cut-move on drop is disabled and must never trash originals.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
     func testImport_copyMode_neverCuts() throws {
@@ -338,42 +297,5 @@ final class CutMoveServiceTests: XCTestCase {
         XCTAssertEqual(item.path, source.path, "Copy mode stores a reference to the original.")
         XCTAssertEqual(trashed.withLock { $0 }, [], "Copy mode skips trash.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), "Copy mode leaves the original in place.")
-    }
-
-    func testImport_moveMode_persistenceFailureBecomesRecoveryWarning() async throws {
-        var context = makeContext()
-        defer { context.cleanup() }
-        let source = try makeSourceFile(in: &context, named: "needs-recovery.txt")
-        let service = makeService(context: context) { url in
-            try FileManager.default.removeItem(at: url)
-        }
-        let coordinator = DropImportCoordinator(
-            bookmarkService: context.bookmarkService,
-            tempFileService: context.tempFileService,
-            cutMoveService: service
-        )
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("OpenYoinkTests-\(UUID().uuidString)"))
-        pasteboard.writeObjects([source as NSURL])
-        let callback = expectation(description: "managed item reached persistence boundary")
-
-        coordinator.importItems(
-            from: pasteboard,
-            mode: .move,
-            onManagedMoveReady: { _ in
-                callback.fulfill()
-                return false
-            },
-            onAsyncItemReady: { _ in XCTFail("successful move should use managed callback") }
-        )
-        await fulfillment(of: [callback], timeout: 3)
-
-        guard case .partiallySucceeded(let successCount, let failures) =
-            coordinator.transferStore.currentTask?.phase else {
-            return XCTFail("A failed immediate save must leave a recoverable warning.")
-        }
-        XCTAssertEqual(successCount, 1)
-        XCTAssertEqual(failures.first?.reason, .persistenceFailed)
-        XCTAssertEqual(failures.first?.impact, .itemAddedWithWarning)
-        XCTAssertEqual(failures.first?.recoveryAction, .openStorageRecovery)
     }
 }

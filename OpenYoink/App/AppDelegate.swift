@@ -31,13 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        let hasLegacyInstallEvidence = services.maintenance.legacyInstallEvidence()
         _ = services.menuBarController
-        if !AppPaths.isUITesting { services.clipboardHistoryStore.start() }
         services.connectShelfPresentation()
-        if !AppPaths.isUITesting {
-            services.updateController.start()
-        }
 
         if !AppPaths.isUITesting {
             services.applyTriggerSettings()
@@ -48,18 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             services.applyTriggerSettings()
             services.shelfWindowController.applyPresentationSettings(animated: true)
             services.edgeTabController.applyState(animated: true)
-            services.updateController.applySettings()
-            services.clipboardHistoryStore.prune(force: true)
-            services.clipboardHistoryStore.updateRecording()
         }
         services.maintenance.run()
 
         if AppPaths.isUITesting {
             presentRequestedUITestSurface()
-        } else {
-            services.onboardingController.startAtLaunch(
-                hasLegacyInstallEvidence: hasLegacyInstallEvidence
-            )
         }
     }
 
@@ -77,19 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        services.clipboardHistoryStore.stop()
-        Task { @MainActor in
-            await services.clipboardHistoryStore.flush()
-            sender.reply(toApplicationShouldTerminate: true)
-        }
-        return .terminateLater
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
-        services.clipboardHistoryStore.stop()
         services.shelfWindowController.shutdown()
-        services.onboardingController.applicationWillTerminate()
         services.maintenance.finish()
         services.stopTriggers()
     }

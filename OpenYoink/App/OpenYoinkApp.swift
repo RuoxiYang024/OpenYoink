@@ -13,11 +13,8 @@ struct OpenYoinkApp: App {
                 .environment(appDelegate.services.settingsStore)
                 .environment(appDelegate.services.hotKeyMonitor)
                 .environment(appDelegate.services.launchAtLoginController)
-                .environment(appDelegate.services.updateController)
                 .environment(appDelegate.services.storageManagementController)
                 .environment(appDelegate.services.settingsNavigation)
-                .environment(appDelegate.services.supportController)
-                .environment(appDelegate.services.clipboardHistoryStore)
         }
     }
 }

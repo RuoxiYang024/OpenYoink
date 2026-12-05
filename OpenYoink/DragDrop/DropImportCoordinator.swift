@@ -106,16 +106,11 @@ final class DropImportCoordinator {
 
     // MARK: - Entry point
 
-    /// ⌘ with file URLs on the pasteboard moves; everything else copies, since
-    /// other content has no original file. `modifiers` are the live
-    /// `NSEvent.modifierFlags` of the drag session.
+    /// Always imports by reference (`.copy`); ⌘-drop cut/move to Trash is disabled
+    /// so original files are never moved or deleted.
     nonisolated static func dropMode(for pasteboard: NSPasteboard,
                                      modifiers: NSEvent.ModifierFlags) -> DropInMode {
-        guard modifiers.contains(.command),
-              PasteboardTypes.supports(.fileURL, types: pasteboard.types ?? []) else {
-            return .copy
-        }
-        return .move
+        .copy
     }
 
     /// Imports one drop. Synchronous items are returned; promises and image
@@ -212,25 +207,11 @@ final class DropImportCoordinator {
         }
 
         // 2. File URLs (Finder files and folders, other apps' file representations).
+        // Cut/move-to-Trash on drop is intentionally disabled: always reference originals.
         if PasteboardTypes.supports(.fileURL, types: types) {
-            if mode == .move {
-                // copy/trash can be expensive. Capture bookmarks while
-                // the pasteboard grant is active, then perform each transaction
-                // serially on a detached task.
-                let pending = scheduleCutMovedItems(
-                    from: pasteboard,
-                    taskID: batchID,
-                    onManagedMoveReady: onManagedMoveReady,
-                    onItemReady: onAsyncItemReady
-                )
-                if pending > 0 {
-                    return DropImportResult(items: [], pendingMaterializations: pending)
-                }
-            } else {
-                let items = fileURLItems(from: pasteboard)
-                if !items.isEmpty {
-                    return DropImportResult(items: items, pendingMaterializations: 0)
-                }
+            let items = fileURLItems(from: pasteboard)
+            if !items.isEmpty {
+                return DropImportResult(items: items, pendingMaterializations: 0)
             }
         }
 

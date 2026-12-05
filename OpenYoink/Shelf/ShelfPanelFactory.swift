@@ -41,14 +41,9 @@ extension ShelfWindowController {
                 .environment(islandModules.islandModuleRegistry)
                 .environment(islandModules.islandModuleContainer)
                 .environment(islandModules.islandTimerStore)
-                .environment(islandModules.powerSourceMonitor)
-                .environment(islandModules.nowPlayingModuleStore)
                 .environment(islandModules.systemStatusModuleStore)
-                .environment(islandModules.aiUsageModuleStore)
                 .environment(islandModules.favoriteFoldersStore)
                 .environment(favoriteFolderDropCoordinator)
-                .environment(clipboardHistoryStore)
-                .environment(islandModules.recentDownloadsStore)
                 .environment(\.shelfFileServices,
                               ShelfFileServices(bookmarks: bookmarkService, tempFiles: tempFileService))
                 .environment(\.dragOutController, dragOutController)
@@ -83,7 +78,7 @@ extension ShelfWindowController {
                 isActive: { [weak self] in
                     guard let self else { return false }
                     return self.islandActivityCoordinator.surfaceState.isExpanded
-                        && [.folders, .clipboard].contains(self.islandActivityCoordinator.selectedModule)
+                        && self.islandActivityCoordinator.selectedModule == .folders
                 },
                 canHandle: { [weak self] context in
                     guard let self, self.islandActivityCoordinator.selectedModule == .folders else { return false }

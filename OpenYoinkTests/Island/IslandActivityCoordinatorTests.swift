@@ -10,63 +10,43 @@ final class IslandActivityCoordinatorTests: XCTestCase {
         let settings = SettingsStore(defaults: defaults)
         settings.islandShelfEnabled = false
         settings.islandTimerEnabled = true
-        settings.islandBatteryEnabled = true
 
         let registry = IslandModuleRegistry()
         registry.apply(settings: settings)
 
         XCTAssertFalse(registry.isEnabled(.shelf))
-        XCTAssertTrue(registry.isEnabled(.transfers))
+        XCTAssertTrue(registry.isEnabled(.folders))
         XCTAssertTrue(registry.isEnabled(.timer))
-        XCTAssertTrue(registry.isEnabled(.battery))
+        XCTAssertTrue(registry.isEnabled(.system))
     }
 
     func testPriorityPicksDragBeforeTransferAndTimer() {
         let coordinator = IslandActivityCoordinator()
         coordinator.publish(activity(id: "timer", module: .timer, priority: .timerFinished))
-        coordinator.publish(activity(id: "transfer", module: .transfers, priority: .transfer))
+        coordinator.publish(activity(id: "copy", module: .folders, priority: .transfer))
         coordinator.publish(activity(id: "drag", module: .shelf, priority: .userDrag))
         XCTAssertEqual(coordinator.primaryActivity()?.id, "drag")
         coordinator.removeActivity(id: "drag")
-        XCTAssertEqual(coordinator.primaryActivity()?.id, "transfer")
+        XCTAssertEqual(coordinator.primaryActivity()?.id, "copy")
     }
 
     func testIdenticalReplacementDoesNotNotify() {
         let coordinator = IslandActivityCoordinator()
-        let media = activity(id: "media", module: .media, priority: .nowPlaying)
-        coordinator.replaceActivities(for: .media, with: media)
+        let timer = activity(id: "timer", module: .timer, priority: .timerFinished)
+        coordinator.replaceActivities(for: .timer, with: timer)
         var notifications = 0
         coordinator.onStateDidChange = { notifications += 1 }
 
-        coordinator.replaceActivities(for: .media, with: media)
+        coordinator.replaceActivities(for: .timer, with: timer)
 
         XCTAssertEqual(notifications, 0)
-        XCTAssertEqual(coordinator.primaryActivity(), media)
-    }
-
-    func testReplacementPreservesOriginalAdvisorySpotlight() {
-        let coordinator = IslandActivityCoordinator()
-        let start = Date(timeIntervalSince1970: 1_000)
-        let end = start.addingTimeInterval(IslandActivityCoordinator.advisorySpotlightDuration)
-        let media = activity(id: "media", module: .media, priority: .nowPlaying)
-        let battery = activity(id: "power", module: .battery, priority: .powerChange)
-        let updated = activity(id: "power", module: .battery, priority: .powerChange,
-                               title: "Battery updated")
-        coordinator.publish(media, at: start)
-        coordinator.replaceActivities(for: .battery, with: battery, at: start)
-        XCTAssertEqual(coordinator.primaryActivity(at: start), battery)
-
-        let update = end.addingTimeInterval(-1)
-        coordinator.replaceActivities(for: .battery, with: updated, at: update)
-
-        XCTAssertEqual(coordinator.primaryActivity(at: update), updated)
-        XCTAssertEqual(coordinator.primaryActivity(at: end), media)
+        XCTAssertEqual(coordinator.primaryActivity(), timer)
     }
 
     func testNilReplacementRemovesOnlyTargetModuleActivities() {
         let coordinator = IslandActivityCoordinator()
-        let media = activity(id: "media", module: .media, priority: .nowPlaying)
-        coordinator.publish(media)
+        let timer = activity(id: "timer", module: .timer, priority: .timerFinished)
+        coordinator.publish(timer)
         coordinator.publish(activity(id: "cpu", module: .system, priority: .systemWarning))
         coordinator.publish(activity(id: "memory", module: .system, priority: .systemWarning))
         var notifications = 0
@@ -74,37 +54,9 @@ final class IslandActivityCoordinatorTests: XCTestCase {
 
         coordinator.replaceActivities(for: .system, with: nil)
 
-        XCTAssertEqual(coordinator.activities, [media.id: media])
-        XCTAssertEqual(coordinator.primaryActivity(), media)
+        XCTAssertEqual(coordinator.activities, [timer.id: timer])
+        XCTAssertEqual(coordinator.primaryActivity(), timer)
         XCTAssertEqual(notifications, 1)
-    }
-
-    func testAdvisoryAlertYieldsToNowPlayingAfterItsSpotlight() {
-        let coordinator = IslandActivityCoordinator()
-        let start = Date(timeIntervalSince1970: 1_000)
-        coordinator.publish(activity(id: "media", module: .media, priority: .nowPlaying), at: start)
-        coordinator.publish(activity(id: "ai", module: .aiUsage, priority: .systemWarning), at: start)
-
-        XCTAssertEqual(coordinator.primaryActivity(at: start.addingTimeInterval(1))?.id, "ai")
-        let after = start.addingTimeInterval(IslandActivityCoordinator.advisorySpotlightDuration + 1)
-        XCTAssertEqual(coordinator.primaryActivity(at: after)?.id, "media")
-
-        // Republishing fresh numbers must not restart the spotlight.
-        coordinator.publish(activity(id: "ai", module: .aiUsage, priority: .systemWarning), at: after)
-        XCTAssertEqual(coordinator.primaryActivity(at: after)?.id, "media")
-
-        // Without media, the alert keeps the compact Island.
-        coordinator.removeActivity(id: "media")
-        XCTAssertEqual(coordinator.primaryActivity(at: after)?.id, "ai")
-    }
-
-    func testCriticalActivitiesStillOutrankNowPlaying() {
-        let coordinator = IslandActivityCoordinator()
-        let start = Date(timeIntervalSince1970: 1_000)
-        coordinator.publish(activity(id: "media", module: .media, priority: .nowPlaying), at: start)
-        coordinator.publish(activity(id: "battery", module: .battery, priority: .criticalBattery), at: start)
-        let after = start.addingTimeInterval(IslandActivityCoordinator.advisorySpotlightDuration + 60)
-        XCTAssertEqual(coordinator.primaryActivity(at: after)?.id, "battery")
     }
 
     func testSelectedModuleSummaryDoesNotOverrideAnotherModule() {
@@ -119,9 +71,9 @@ final class IslandActivityCoordinatorTests: XCTestCase {
     func testExpiredActivityIsIgnoredAndPruned() {
         let coordinator = IslandActivityCoordinator()
         let now = Date(timeIntervalSince1970: 100)
-        coordinator.publish(.init(id: "expired", moduleID: .battery,
-                                  priority: .powerChange, title: "Power", detail: nil,
-                                  systemImage: "bolt", expiresAt: now.addingTimeInterval(-1)))
+        coordinator.publish(.init(id: "expired", moduleID: .system,
+                                  priority: .systemWarning, title: "Load", detail: nil,
+                                  systemImage: "gauge", expiresAt: now.addingTimeInterval(-1)))
         XCTAssertNil(coordinator.primaryActivity(at: now))
         coordinator.pruneExpired(at: now)
         XCTAssertTrue(coordinator.activities.isEmpty)
@@ -129,9 +81,9 @@ final class IslandActivityCoordinatorTests: XCTestCase {
 
     func testExpiringActivityPrunesItselfWithoutPolling() async throws {
         let coordinator = IslandActivityCoordinator()
-        coordinator.publish(.init(id: "brief", moduleID: .battery,
-                                  priority: .powerChange, title: "Power", detail: nil,
-                                  systemImage: "bolt",
+        coordinator.publish(.init(id: "brief", moduleID: .system,
+                                  priority: .systemWarning, title: "Load", detail: nil,
+                                  systemImage: "gauge",
                                   expiresAt: Date().addingTimeInterval(0.02)))
         try await Task.sleep(for: .milliseconds(80))
         XCTAssertTrue(coordinator.activities.isEmpty)
@@ -186,10 +138,10 @@ final class IslandActivityCoordinatorTests: XCTestCase {
         coordinator.collapse()
         XCTAssertFalse(coordinator.canRevealOnHover)
 
-        coordinator.show(module: .media)
+        coordinator.show(module: .folders)
 
         XCTAssertTrue(coordinator.canRevealOnHover)
-        XCTAssertEqual(coordinator.selectedModule, .media)
+        XCTAssertEqual(coordinator.selectedModule, .folders)
         XCTAssertEqual(coordinator.surfaceState, .expanded)
     }
 
@@ -200,7 +152,7 @@ final class IslandActivityCoordinatorTests: XCTestCase {
             callbackStates.append((oldState, newState, coordinator.surfaceState))
         }
 
-        coordinator.show(module: .media)
+        coordinator.show(module: .folders)
 
         XCTAssertEqual(callbackStates.count, 1)
         XCTAssertEqual(callbackStates.first?.0, .compact)

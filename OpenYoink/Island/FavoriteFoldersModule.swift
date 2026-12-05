@@ -8,6 +8,7 @@ struct FavoriteFolder: Codable, Identifiable, Equatable, Sendable {
     var bookmark: Data
     var lastKnownPath: String
     var customDisplayName: String?
+    var isDirectory: Bool
     let addedAt: Date
 
     init(
@@ -15,13 +16,29 @@ struct FavoriteFolder: Codable, Identifiable, Equatable, Sendable {
         bookmark: Data,
         lastKnownPath: String,
         customDisplayName: String? = nil,
+        isDirectory: Bool = true,
         addedAt: Date = Date()
     ) {
         self.id = id
         self.bookmark = bookmark
         self.lastKnownPath = lastKnownPath
         self.customDisplayName = customDisplayName
+        self.isDirectory = isDirectory
         self.addedAt = addedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, bookmark, lastKnownPath, customDisplayName, isDirectory, addedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        bookmark = try container.decode(Data.self, forKey: .bookmark)
+        lastKnownPath = try container.decode(String.self, forKey: .lastKnownPath)
+        customDisplayName = try container.decodeIfPresent(String.self, forKey: .customDisplayName)
+        isDirectory = try container.decodeIfPresent(Bool.self, forKey: .isDirectory) ?? true
+        addedAt = try container.decode(Date.self, forKey: .addedAt)
     }
 
     var displayName: String {
@@ -29,12 +46,12 @@ struct FavoriteFolder: Codable, Identifiable, Equatable, Sendable {
            !customDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return customDisplayName
         }
-        let url = URL(fileURLWithPath: lastKnownPath, isDirectory: true)
+        let url = URL(fileURLWithPath: lastKnownPath, isDirectory: isDirectory)
         return url.lastPathComponent.isEmpty ? lastKnownPath : url.lastPathComponent
     }
 
     var parentDisplayName: String {
-        let parent = URL(fileURLWithPath: lastKnownPath, isDirectory: true)
+        let parent = URL(fileURLWithPath: lastKnownPath, isDirectory: isDirectory)
             .deletingLastPathComponent()
         return parent.lastPathComponent.isEmpty ? parent.path : parent.lastPathComponent
     }
@@ -170,15 +187,12 @@ struct FavoriteFolderImportSummary: Equatable, Sendable {
 }
 
 private enum FavoriteFolderError: LocalizedError {
-    case notDirectory
     case unavailable
 
     var errorDescription: String? {
         switch self {
-        case .notDirectory:
-            String(localized: "Only folders can be added to Quick Access.")
         case .unavailable:
-            String(localized: "This folder is not available.")
+            String(localized: "This item is not available.")
         }
     }
 }
@@ -245,7 +259,7 @@ final class FavoriteFoldersStore {
 
         for url in urls {
             do {
-                try validateFolder(url)
+                let isDirectory = try validateItem(url)
                 if duplicateID(for: url) != nil {
                     summary.duplicates += 1
                     continue
@@ -253,7 +267,8 @@ final class FavoriteFoldersStore {
                 let bookmark = try bookmarkService.createBookmark(for: url)
                 newItems.append(FavoriteFolder(
                     bookmark: bookmark,
-                    lastKnownPath: normalizedPath(url)
+                    lastKnownPath: normalizedPath(url),
+                    isDirectory: isDirectory
                 ))
                 summary.added += 1
             } catch {
@@ -282,11 +297,17 @@ final class FavoriteFoldersStore {
         persist()
     }
 
+    func isCopyDestination(_ id: UUID) -> Bool {
+        item(withID: id)?.isDirectory == true
+    }
+
     func copyDestinationBookmark(for id: UUID) -> Data? {
         guard let item = items.first(where: { $0.id == id }),
+              item.isDirectory,
               let url = try? bookmarkService.resolve(item.bookmark).url else { return nil }
         return bookmarkService.withSecurityScopedAccess(to: url) {
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            guard values?.isDirectory == true, values?.isPackage != true else { return nil }
             return item.bookmark
         }
     }
@@ -346,7 +367,7 @@ final class FavoriteFoldersStore {
             if let errorMessage {
                 self.unavailableIDs.insert(id)
                 self.showNotice(
-                    String(localized: "Could not open this folder.") + " " + errorMessage,
+                    String(localized: "Could not open this item.") + " " + errorMessage,
                     isError: true
                 )
             } else {
@@ -384,9 +405,10 @@ final class FavoriteFoldersStore {
     func relocate(_ id: UUID, to url: URL) -> Bool {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return false }
         do {
-            try validateFolder(url)
+            let isDirectory = try validateItem(url)
             items[index].bookmark = try bookmarkService.createBookmark(for: url)
             items[index].lastKnownPath = normalizedPath(url)
+            items[index].isDirectory = isDirectory
             unavailableIDs.remove(id)
             persist()
             noticeMessage = nil
@@ -407,7 +429,7 @@ final class FavoriteFoldersStore {
 
     func canImportFolders(from pasteboard: NSPasteboard) -> Bool {
         let urls = pasteboard.fileURLs()
-        return !urls.isEmpty && urls.allSatisfy { (try? validateFolder($0)) != nil }
+        return !urls.isEmpty && urls.allSatisfy { (try? validateItem($0)) != nil }
     }
 
     @discardableResult
@@ -429,35 +451,42 @@ final class FavoriteFoldersStore {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
         do {
             let resolved = try bookmarkService.resolve(items[index].bookmark)
-            try validateFolder(resolved.url)
+            let isDirectory = try validateItem(resolved.url)
+            var didChange = false
+            if items[index].isDirectory != isDirectory {
+                items[index].isDirectory = isDirectory
+                didChange = true
+            }
             if refreshStaleBookmark && resolved.isStale {
                 items[index].bookmark = try bookmarkService.createBookmark(for: resolved.url)
                 items[index].lastKnownPath = normalizedPath(resolved.url)
-                persist()
+                didChange = true
             }
+            if didChange { persist() }
             unavailableIDs.remove(id)
             return resolved.url
         } catch {
             unavailableIDs.insert(id)
             showNotice(
-                String(localized: "This folder is not available. Locate it again to reconnect the favorite."),
+                String(localized: "This item is not available. Locate it again to reconnect the favorite."),
                 isError: true
             )
             return nil
         }
     }
 
-    private func validateFolder(_ url: URL) throws {
-        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
-        guard values.isDirectory == true, values.isPackage != true else {
-            throw FavoriteFolderError.notDirectory
+    private func validateItem(_ url: URL) throws -> Bool {
+        guard url.isFileURL, (try? url.checkResourceIsReachable()) == true else {
+            throw FavoriteFolderError.unavailable
         }
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return values.isDirectory == true && values.isPackage != true
     }
 
     private func duplicateID(for url: URL) -> UUID? {
         let path = normalizedPath(url)
         for item in items {
-            if normalizedPath(URL(fileURLWithPath: item.lastKnownPath, isDirectory: true)) == path {
+            if normalizedPath(URL(fileURLWithPath: item.lastKnownPath, isDirectory: item.isDirectory)) == path {
                 return item.id
             }
             if let resolved = try? bookmarkService.resolve(item.bookmark),
@@ -480,14 +509,14 @@ final class FavoriteFoldersStore {
         if summary.added > 0 {
             showNotice(
                 summary.added == 1
-                    ? String(localized: "Folder added to Quick Access.")
-                    : String(localized: "Folders added to Quick Access."),
+                    ? String(localized: "Added to Quick Access.")
+                    : String(localized: "Items added to Quick Access."),
                 isError: false
             )
         } else if summary.duplicates > 0 && summary.rejected == 0 {
-            showNotice(String(localized: "This folder is already in Quick Access."), isError: false)
+            showNotice(String(localized: "Already in Quick Access."), isError: false)
         } else if summary.rejected > 0 {
-            showNotice(String(localized: "Some folders could not be added."), isError: true)
+            showNotice(String(localized: "Some items could not be added."), isError: true)
         }
     }
 

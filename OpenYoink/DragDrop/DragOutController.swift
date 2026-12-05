@@ -137,6 +137,7 @@ final class DragOutController {
             return
         }
         // One source per session: its result handling depends only on these contents.
+        let startedWithCommand = event.modifierFlags.contains(.command)
         let source = DragSessionController(contents: effectiveContents,
                                            sessionID: sessionID,
                                            store: store,
@@ -148,6 +149,7 @@ final class DragOutController {
                                                    tutorialTokenForItem(item.id) == nil ? nil : item.id
                                                }
                                            ),
+                                           keepOnShelfWhenDropped: startedWithCommand,
                                            onSuccessfulDrop: onSuccessfulDrop,
                                            dragAnchorOffset: dragAnchorOffset,
                                            fileAccess: fileAccess,

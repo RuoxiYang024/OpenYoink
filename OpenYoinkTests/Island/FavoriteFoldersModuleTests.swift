@@ -48,19 +48,48 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         XCTAssertTrue(names.contains { $0.hasPrefix("folder-favorites.json.corrupt-") })
     }
 
-    func testAddingFoldersDeduplicatesAndRejectsFiles() throws {
+    func testAddingFoldersAndFilesDeduplicatesAndRejectsMissing() throws {
         let folder = try makeTemporaryDirectory()
         let file = folder.appendingPathComponent("note.txt")
         try Data("note".utf8).write(to: file)
+        let missing = folder.appendingPathComponent("does-not-exist.txt")
         let store = makeStore()
         store.start()
 
-        let first = store.addFolders([folder, file])
-        let second = store.addFolders([folder])
+        let first = store.addFolders([folder, file, missing])
+        let second = store.addFolders([folder, file])
 
-        XCTAssertEqual(first, .init(added: 1, duplicates: 0, rejected: 1))
-        XCTAssertEqual(second, .init(added: 0, duplicates: 1, rejected: 0))
-        XCTAssertEqual(store.items.count, 1)
+        XCTAssertEqual(first, .init(added: 2, duplicates: 0, rejected: 1))
+        XCTAssertEqual(second, .init(added: 0, duplicates: 2, rejected: 0))
+        XCTAssertEqual(store.items.count, 2)
+        XCTAssertTrue(store.items[0].isDirectory)
+        XCTAssertFalse(store.items[1].isDirectory)
+        XCTAssertTrue(store.isCopyDestination(store.items[0].id))
+        XCTAssertFalse(store.isCopyDestination(store.items[1].id))
+        XCTAssertNil(store.copyDestinationBookmark(for: store.items[1].id))
+    }
+
+    func testLegacySnapshotWithoutIsDirectoryDefaultsToTrue() throws {
+        let directory = try makeTemporaryDirectory()
+        let legacyJSON = """
+        {
+          "schemaVersion": 1,
+          "items": [{
+            "id": "\(UUID().uuidString)",
+            "bookmark": "\(Data("legacy".utf8).base64EncodedString())",
+            "lastKnownPath": "/tmp/Legacy",
+            "addedAt": 1700000000
+          }]
+        }
+        """
+        try Data(legacyJSON.utf8).write(to: directory.appendingPathComponent("folder-favorites.json"))
+        let persistence = FavoriteFoldersPersistenceController(directoryURL: directory)
+
+        guard case .loaded(let loaded) = persistence.loadResult() else {
+            return XCTFail("Expected legacy snapshot to load")
+        }
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertTrue(loaded[0].isDirectory)
     }
 
     func testDefaultOpenDoesNotSpecifyFinderOrAnotherApplication() throws {
@@ -104,10 +133,11 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         XCTAssertTrue(store.noticeIsError)
     }
 
-    func testPasteboardRoutingAcceptsFoldersAndRejectsFiles() throws {
+    func testPasteboardRoutingAcceptsFoldersAndFilesAndRejectsMissing() throws {
         let folder = try makeTemporaryDirectory()
         let file = folder.appendingPathComponent("note.txt")
         try Data("note".utf8).write(to: file)
+        let missing = folder.appendingPathComponent("missing.txt")
         let store = makeStore()
 
         let folderPasteboard = NSPasteboard(
@@ -120,9 +150,15 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         )
         filePasteboard.clearContents()
         filePasteboard.writeObjects([file as NSURL])
+        let missingPasteboard = NSPasteboard(
+            name: .init("FavoriteFoldersTests-missing-\(UUID().uuidString)")
+        )
+        missingPasteboard.clearContents()
+        missingPasteboard.writeObjects([missing as NSURL])
 
         XCTAssertTrue(store.canImportFolders(from: folderPasteboard))
-        XCTAssertFalse(store.canImportFolders(from: filePasteboard))
+        XCTAssertTrue(store.canImportFolders(from: filePasteboard))
+        XCTAssertFalse(store.canImportFolders(from: missingPasteboard))
     }
 
     func testRemoveFavoriteDoesNotDeleteOriginalFolder() throws {

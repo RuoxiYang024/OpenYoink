@@ -24,7 +24,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXBuildFile section */
-		2C00000000000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 2B00000000000000000001 /* Sparkle */; };
 		3C00000000000000000001 /* OpenYoinkModuleCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3B00000000000000000001 /* OpenYoinkModuleCore */; };
 /* End PBXBuildFile section */
 
@@ -70,7 +69,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2C00000000000000000001 /* Sparkle in Frameworks */,
 				3C00000000000000000001 /* OpenYoinkModuleCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -132,7 +130,6 @@
 			);
 			name = OpenYoink;
 			packageProductDependencies = (
-				2B00000000000000000001 /* Sparkle */,
 				3B00000000000000000001 /* OpenYoinkModuleCore */,
 			);
 			productName = OpenYoink;
@@ -213,7 +210,6 @@
 			);
 			mainGroup = 110000000000000000001;
 			packageReferences = (
-				2A00000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				3A00000000000000000001 /* XCLocalSwiftPackageReference "OpenYoinkModuleCore" */,
 			);
 			productRefGroup = 110000000000000000004 /* Products */;
@@ -579,17 +575,6 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		2A00000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.6.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
 /* Begin XCLocalSwiftPackageReference section */
 		3A00000000000000000001 /* XCLocalSwiftPackageReference "OpenYoinkModuleCore" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -598,11 +583,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		2B00000000000000000001 /* Sparkle */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 2A00000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
-			productName = Sparkle;
-		};
 		3B00000000000000000001 /* OpenYoinkModuleCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 3A00000000000000000001 /* XCLocalSwiftPackageReference "OpenYoinkModuleCore" */;

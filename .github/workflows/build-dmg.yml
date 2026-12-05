@@ -1,0 +1,87 @@
+name: Build Slim OpenYoink DMG
+
+on:
+  push:
+    branches:
+      - custom/slim-deck
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run OpenYoinkModuleCore tests
+        run: swift test --package-path Packages/OpenYoinkModuleCore
+
+      - name: Run OpenYoink unit tests
+        run: |
+          xcodebuild test \
+            -project Open-Yoink.xcodeproj \
+            -scheme OpenYoink \
+            -destination 'platform=macOS,arch=arm64' \
+            -only-testing:OpenYoinkTests \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" \
+            ENABLE_HARDENED_RUNTIME=NO
+
+      - name: Build Release archive (ad-hoc signed)
+        run: |
+          xcodebuild build \
+            -project Open-Yoink.xcodeproj \
+            -scheme OpenYoink \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Verify slim app bundle & entitlements
+        run: |
+          APP="build/DerivedData/Build/Products/Release/OpenYoink.app"
+          test -d "$APP"
+          test ! -e "$APP/Contents/Frameworks/Sparkle.framework"
+          test ! -e "$APP/Contents/Resources/MediaRemoteAdapterResources.bundle"
+          codesign --force --deep --sign - \
+            --entitlements OpenYoink/Resources/OpenYoink.entitlements \
+            "$APP"
+          codesign --verify --deep --strict "$APP"
+          ENT="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)"
+          echo "$ENT"
+          echo "$ENT" | grep -q "com.apple.security.app-sandbox"
+          ! echo "$ENT" | grep -q "com.apple.security.network.client"
+          ! echo "$ENT" | grep -q "com.apple.security.automation.apple-events"
+          ! echo "$ENT" | grep -q "mach-lookup"
+
+      - name: Package DMG
+        run: |
+          APP="build/DerivedData/Build/Products/Release/OpenYoink.app"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          mkdir -p dist/stage
+          cp -R "$APP" dist/stage/OpenYoink.app
+          ln -s /Applications dist/stage/Applications
+          DMG="dist/OpenYoink-slim-${VERSION}-arm64.dmg"
+          hdiutil create -srcfolder dist/stage -volname "OpenYoink" -fs HFS+ \
+            -format UDZO -imagekey zlib-level=9 -ov "$DMG"
+          rm -rf dist/stage
+          ls -lh "$DMG"
+          shasum -a 256 "$DMG" | tee "${DMG}.sha256"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenYoink-slim-dmg
+          path: |
+            dist/*.dmg
+            dist/*.sha256
+          retention-days: 30

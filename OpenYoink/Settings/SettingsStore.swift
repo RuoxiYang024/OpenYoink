@@ -134,29 +134,6 @@ final class SettingsStore {
 
     func resetAppearance() { appearance = .default }
 
-    var clipboardHistoryEnabled: Bool {
-        didSet { save(clipboardHistoryEnabled, forKey: SettingsKeys.clipboardHistoryEnabled) }
-    }
-
-    var clipboardHistoryPaused: Bool {
-        didSet { save(clipboardHistoryPaused, forKey: SettingsKeys.clipboardHistoryPaused) }
-    }
-
-    var clipboardHistoryRetentionDays: Int {
-        didSet { save(clipboardHistoryRetentionDays, forKey: SettingsKeys.clipboardHistoryRetentionDays) }
-    }
-
-    var clipboardHistoryEntryLimit: Int {
-        didSet { save(clipboardHistoryEntryLimit, forKey: SettingsKeys.clipboardHistoryEntryLimit) }
-    }
-    var clipboardHistoryShortcut: HotKeyShortcut? {
-        didSet {
-            if let data = try? JSONEncoder().encode(clipboardHistoryShortcut) {
-                save(data, forKey: SettingsKeys.clipboardHistoryShortcut)
-            }
-        }
-    }
-
     /// Edge the shelf attaches to. Default: right.
     var shelfPosition: ShelfPosition {
         didSet { save(shelfPosition.rawValue, forKey: SettingsKeys.shelfPosition) }
@@ -287,47 +264,10 @@ final class SettingsStore {
         set { setIslandModuleEnabled(newValue, id: .timer) }
     }
 
-    var islandBatteryEnabled: Bool {
-        get { islandModuleConfiguration.isEnabled(.battery) }
-        set { setIslandModuleEnabled(newValue, id: .battery) }
-    }
-
-    var islandFullChargeAlertEnabled: Bool {
-        didSet {
-            save(islandFullChargeAlertEnabled,
-                         forKey: SettingsKeys.islandFullChargeAlertEnabled)
-        }
-    }
-
-    /// AI usage module (data from TokenTracker): the number shown in the
-    /// compact Island while the module is enabled.
-    var aiUsageCompactMetric: AIUsageCompactMetric {
-        didSet { save(aiUsageCompactMetric.rawValue, forKey: SettingsKeys.aiUsageCompactMetric) }
-    }
-
-    /// Island alert when a plan limit crosses 80% / 95%.
-    var aiUsageLimitAlertsEnabled: Bool {
-        didSet { save(aiUsageLimitAlertsEnabled, forKey: SettingsKeys.aiUsageLimitAlertsEnabled) }
-    }
-
-    /// TokenTracker's local API port. No UI: only changes for a custom
-    /// `tokentracker serve --port`.
-    var aiUsageServerPort: Int {
-        didSet { save(aiUsageServerPort, forKey: SettingsKeys.aiUsageServerPort) }
-    }
-
     /// Displays without a notch: what the collapsed Island shows while idle,
     /// so the floating pill doesn't sit on top of other apps' toolbars.
     var islandFloatingIdleStyle: IslandFloatingIdleStyle {
         didSet { save(islandFloatingIdleStyle.rawValue, forKey: SettingsKeys.islandFloatingIdleStyle) }
-    }
-
-    /// Optional local Now Playing module. It remains opt-in so a fallback
-    /// player never requests Automation access until the user asks for media
-    /// controls, while the UI itself is a first-class Island module.
-    var islandMediaEnabled: Bool {
-        get { islandModuleConfiguration.isEnabled(.media) }
-        set { setIslandModuleEnabled(newValue, id: .media) }
     }
 
     /// Versioned primary configuration for Island module enablement and the
@@ -392,7 +332,7 @@ final class SettingsStore {
         didSet { save(autoHideWhenEmpty, forKey: SettingsKeys.autoHideWhenEmpty) }
     }
 
-    /// What happens after an item is dragged out. Default: keep.
+    /// What happens after an item is dragged out. Default: remove (hold ⌘ to keep).
     var dragOutRemovalPolicy: DragOutRemovalPolicy {
         didSet { save(dragOutRemovalPolicy.rawValue, forKey: SettingsKeys.dragOutRemovalPolicy) }
     }
@@ -401,18 +341,6 @@ final class SettingsStore {
     var language: LanguagePreference {
         didSet { save(language.rawValue, forKey: SettingsKeys.language) }
     }
-
-    var autoUpdateCheckEnabled: Bool {
-        didSet { save(autoUpdateCheckEnabled, forKey: SettingsKeys.autoUpdateCheckEnabled) }
-    }
-
-    var onboardingVersion: Int {
-        didSet { save(onboardingVersion, forKey: SettingsKeys.onboardingVersion) }
-    }
-
-    /// Whether `onboardingVersion` was actually persisted at launch. It is
-    /// never registered as a default, which tells fresh installs apart.
-    let hadPersistedOnboardingVersion: Bool
 
     /// EdgeTab: vertical placement of the shelf (and its edge tab) along the
     /// attached edge — 0 pins to the bottom of the visible area, 1 to the top.
@@ -476,12 +404,6 @@ final class SettingsStore {
         didSet { save(hotKeyEnabled, forKey: SettingsKeys.hotKeyEnabled) }
     }
 
-    /// Mouse-shake gesture shows the shelf. Default: false (off until the
-    /// gesture is enabled in Settings).
-    var shakeTriggerEnabled: Bool {
-        didSet { save(shakeTriggerEnabled, forKey: SettingsKeys.shakeTriggerEnabled) }
-    }
-
     /// Compatibility preference for releases that used the original edge trigger.
     var edgeTriggerEnabled: Bool {
         get { defaults.bool(forKey: SettingsKeys.edgeTriggerEnabled) }
@@ -494,21 +416,6 @@ final class SettingsStore {
     /// otherwise); `custom` position pauses the edge mechanism while active.
     var dragAutoAppearMode: DragAutoAppearMode {
         didSet { save(dragAutoAppearMode.rawValue, forKey: SettingsKeys.dragAutoAppearMode) }
-    }
-
-    /// double-pressing the global hot key saves the general pasteboard
-    /// to the shelf. While enabled, a single press toggles the shelf after a
-    /// short (~0.3 s) discrimination delay; disabling it restores zero-latency
-    /// single presses. Default: true.
-    var hotKeyDoublePressSavesClipboard: Bool {
-        didSet { save(hotKeyDoublePressSavesClipboard, forKey: SettingsKeys.hotKeyDoublePressSavesClipboard) }
-    }
-
-    /// Shake sensitivity (three tiers; higher = triggers more easily).
-    /// Default: medium. Mapped to heuristic parameters by
-    /// `TriggerSensitivity.shakeParameters`.
-    var shakeSensitivity: TriggerSensitivity {
-        didSet { save(shakeSensitivity.rawValue, forKey: SettingsKeys.shakeSensitivity) }
     }
 
     /// Edge-trigger sensitivity (three tiers; higher = shorter dwell time and
@@ -592,29 +499,14 @@ final class SettingsStore {
             defaults.string(forKey: key).flatMap(Value.init(rawValue:)) ?? fallback
         }
 
-        hadPersistedOnboardingVersion = defaults.object(forKey: SettingsKeys.onboardingVersion) != nil
+        let hadPersistedOnboardingVersion = defaults.object(forKey: SettingsKeys.onboardingVersion) != nil
         let persistedModuleConfigurationData = defaults.data(
             forKey: SettingsKeys.islandModuleConfiguration
         )
-        // Registration defaults are process-wide and leak into isolated test
-        // suites. Only durable migration evidence may classify an install as
-        // existing. Established installs have an onboarding version, while earlier modular
-        // builds may only have the versioned configuration blob.
         let hadPersistedAppSettings = hadPersistedOnboardingVersion || persistedModuleConfigurationData != nil
         let migration = SettingsMigration(defaults: defaults)
         defaults.register(defaults: SettingsKeys.registeredDefaults)
 
-        clipboardHistoryEnabled = defaults.bool(forKey: SettingsKeys.clipboardHistoryEnabled)
-        clipboardHistoryPaused = defaults.bool(forKey: SettingsKeys.clipboardHistoryPaused)
-        let retentionDays = defaults.integer(forKey: SettingsKeys.clipboardHistoryRetentionDays)
-        clipboardHistoryRetentionDays = [1, 7, 30].contains(retentionDays) ? retentionDays : 7
-        let entryLimit = defaults.integer(forKey: SettingsKeys.clipboardHistoryEntryLimit)
-        clipboardHistoryEntryLimit = ClipboardHistoryPolicy.supportedEntryLimits.contains(entryLimit) ? entryLimit : 30
-        if let data = defaults.data(forKey: SettingsKeys.clipboardHistoryShortcut) {
-            clipboardHistoryShortcut = (try? JSONDecoder().decode(HotKeyShortcut?.self, from: data)) ?? nil
-        } else {
-            clipboardHistoryShortcut = HotKeyShortcut(keyCode: 9, command: true, shift: true, option: false, control: false)
-        }
         shelfPosition = read(ShelfPosition.self, SettingsKeys.shelfPosition, fallback: .right)
         let surfaces = migration.resolveSurfaces(hadOnboarding: hadPersistedOnboardingVersion)
         classicShelfEnabled = surfaces.classic
@@ -623,33 +515,20 @@ final class SettingsStore {
             persistedValue: defaults.string(forKey: SettingsKeys.islandDisplayTarget)
         )
         preferredShelfSurface = surfaces.preferred
-        let resolvedIslandHoverRevealEnabled = defaults.bool(
+        islandHoverRevealEnabled = defaults.bool(
             forKey: SettingsKeys.islandHoverRevealEnabled
         )
-        let resolvedIslandDragApproachEnabled = defaults.bool(
+        islandDragApproachEnabled = defaults.bool(
             forKey: SettingsKeys.islandDragApproachEnabled
         )
         let resolvedIslandTimerEnabled = defaults.bool(forKey: SettingsKeys.islandTimerEnabled)
-        let resolvedIslandBatteryEnabled = defaults.bool(forKey: SettingsKeys.islandBatteryEnabled)
-        let resolvedIslandFullChargeAlertEnabled = defaults.bool(
-            forKey: SettingsKeys.islandFullChargeAlertEnabled
-        )
-        let resolvedIslandMediaEnabled = defaults.bool(forKey: SettingsKeys.islandMediaEnabled)
-        islandHoverRevealEnabled = resolvedIslandHoverRevealEnabled
-        islandDragApproachEnabled = resolvedIslandDragApproachEnabled
-        islandFullChargeAlertEnabled = resolvedIslandFullChargeAlertEnabled
-        aiUsageCompactMetric = defaults.string(forKey: SettingsKeys.aiUsageCompactMetric)
-            .flatMap(AIUsageCompactMetric.init(rawValue:)) ?? .todayCost
-        aiUsageLimitAlertsEnabled = defaults.bool(forKey: SettingsKeys.aiUsageLimitAlertsEnabled)
-        let storedPort = defaults.integer(forKey: SettingsKeys.aiUsageServerPort)
-        aiUsageServerPort = (1...65535).contains(storedPort) ? storedPort : TokenTrackerClient.defaultPort
         islandFloatingIdleStyle = defaults.string(forKey: SettingsKeys.islandFloatingIdleStyle)
             .flatMap(IslandFloatingIdleStyle.init(rawValue:)) ?? .dot
         islandModuleConfiguration = migration.resolveModules(
             configurationData: persistedModuleConfigurationData,
             existingInstallation: hadPersistedAppSettings,
-            shelfEnabled: surfaces.shelf, timerEnabled: resolvedIslandTimerEnabled,
-            batteryEnabled: resolvedIslandBatteryEnabled, mediaEnabled: resolvedIslandMediaEnabled
+            shelfEnabled: surfaces.shelf,
+            timerEnabled: resolvedIslandTimerEnabled
         )
         shelfWidth = defaults.double(forKey: SettingsKeys.shelfWidth)
         if let data = defaults.data(forKey: SettingsKeys.appearance),
@@ -665,20 +544,15 @@ final class SettingsStore {
         autoHide = defaults.bool(forKey: SettingsKeys.autoHide)
         keepShelfOpenAfterDrop = defaults.bool(forKey: SettingsKeys.keepShelfOpenAfterDrop)
         autoHideWhenEmpty = defaults.bool(forKey: SettingsKeys.autoHideWhenEmpty)
-        dragOutRemovalPolicy = read(DragOutRemovalPolicy.self, SettingsKeys.dragOutRemovalPolicy, fallback: .keep)
+        dragOutRemovalPolicy = read(DragOutRemovalPolicy.self, SettingsKeys.dragOutRemovalPolicy, fallback: .remove)
         language = read(LanguagePreference.self, SettingsKeys.language, fallback: .system)
-        autoUpdateCheckEnabled = defaults.bool(forKey: SettingsKeys.autoUpdateCheckEnabled)
-        onboardingVersion = defaults.object(forKey: SettingsKeys.onboardingVersion) as? Int ?? 0
         if let data = defaults.data(forKey: SettingsKeys.customShelfFrame) {
             customShelfFrame = try? JSONDecoder().decode(CGRect.self, from: data)
         } else {
             customShelfFrame = nil
         }
         hotKeyEnabled = defaults.bool(forKey: SettingsKeys.hotKeyEnabled)
-        hotKeyDoublePressSavesClipboard = defaults.bool(forKey: SettingsKeys.hotKeyDoublePressSavesClipboard)
-        shakeTriggerEnabled = defaults.bool(forKey: SettingsKeys.shakeTriggerEnabled)
         dragAutoAppearMode = migration.resolveDragMode()
-        shakeSensitivity = read(TriggerSensitivity.self, SettingsKeys.shakeSensitivity, fallback: .medium)
         edgeTriggerSensitivity = read(TriggerSensitivity.self, SettingsKeys.edgeTriggerSensitivity, fallback: .medium)
         if let data = defaults.data(forKey: SettingsKeys.hotKeyShortcut) {
 

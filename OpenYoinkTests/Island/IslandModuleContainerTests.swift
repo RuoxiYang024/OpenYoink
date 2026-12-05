@@ -42,33 +42,33 @@ final class IslandModuleContainerTests: XCTestCase {
         XCTAssertNil(coordinator.activities["late"])
     }
 
-    func testMediaReplacementNotifiesOnceWithoutLosingPrimaryActivity() async {
-        let runtime = CallbackIslandModuleRuntime(descriptor: IslandModuleCatalog.descriptor(for: .media))
+    func testActivityReplacementNotifiesOnceWithoutLosingPrimaryActivity() async {
+        let runtime = CallbackIslandModuleRuntime(descriptor: IslandModuleCatalog.descriptor(for: .timer))
         let coordinator = IslandActivityCoordinator()
         let container = makeContainer(runtime: runtime, coordinator: coordinator)
-        container.apply(configuration: .init(enabledModuleIDs: [.media], pinnedModuleIDs: []),
+        container.apply(configuration: .init(enabledModuleIDs: [.timer], pinnedModuleIDs: []),
                         isActive: true)
-        let playing = IslandActivity(id: "media", moduleID: .media, priority: .nowPlaying,
-                                     title: "Track", detail: nil, systemImage: "play.fill", expiresAt: nil)
-        let paused = IslandActivity(id: "media", moduleID: .media, priority: .nowPlaying,
-                                    title: "Track", detail: nil, systemImage: "pause.fill", expiresAt: nil)
-        let replacementApplied = expectation(description: "Media replacement applied")
-        coordinator.publish(playing)
+        let running = IslandActivity(id: "timer", moduleID: .timer, priority: .timerFinished,
+                                     title: "05:00", detail: nil, systemImage: "timer", expiresAt: nil)
+        let updated = IslandActivity(id: "timer", moduleID: .timer, priority: .timerFinished,
+                                     title: "04:59", detail: nil, systemImage: "timer", expiresAt: nil)
+        let replacementApplied = expectation(description: "Timer replacement applied")
+        coordinator.publish(running)
         var observed: [IslandActivity?] = []
         coordinator.onStateDidChange = { [weak coordinator] in
             let primary = coordinator?.primaryActivity()
             observed.append(primary)
-            if primary == paused { replacementApplied.fulfill() }
+            if primary == updated { replacementApplied.fulfill() }
         }
         defer {
             coordinator.onStateDidChange = nil
             container.stopAll()
         }
 
-        runtime.replaceActivity(paused)
+        runtime.replaceActivity(updated)
         await fulfillment(of: [replacementApplied], timeout: 2)
 
-        XCTAssertEqual(observed, [paused])
+        XCTAssertEqual(observed, [updated])
     }
 
     func testRuntimeCannotPublishActivityForAnotherModule() async {
@@ -78,7 +78,7 @@ final class IslandModuleContainerTests: XCTestCase {
         container.apply(configuration: .init(enabledModuleIDs: [.timer], pinnedModuleIDs: []),
                         isActive: true)
         runtime.publish(.publishActivity(.init(
-            id: "forged", moduleID: .battery, priority: .systemWarning,
+            id: "forged", moduleID: .system, priority: .systemWarning,
             title: "Forged", detail: nil, systemImage: "xmark", expiresAt: nil
         )))
         await Task.yield()

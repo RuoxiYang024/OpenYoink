@@ -23,6 +23,9 @@ final class DragSessionController: NSObject, NSDraggingSource {
     /// Exercise items: onboarding cleans them up once a real target confirms;
     /// the removal policy and Recent Items never see them.
     private let policyExcludedItemIDs: Set<UUID>
+    /// Holding ⌘ while initiating or finishing a drag-out keeps the item on the
+    /// shelf even when `dragOutRemovalPolicy` is `.remove` or `.ask`.
+    private let keepOnShelfWhenDropped: Bool
     private let onSuccessfulDrop: (@MainActor () -> Void)?
     private let onSourceDragEnded: (@MainActor () -> Void)?
     private let anchorOffset: CGSize
@@ -35,6 +38,7 @@ final class DragSessionController: NSObject, NSDraggingSource {
          recents: RecentItemsService,
          delivery: DeliveryCoordinator? = nil,
          policyExcludedItemIDs: Set<UUID> = [],
+         keepOnShelfWhenDropped: Bool = false,
          onSuccessfulDrop: (@MainActor () -> Void)? = nil,
          dragAnchorOffset: CGSize = .zero,
          fileAccess: BookmarkAccessLease? = nil,
@@ -46,6 +50,7 @@ final class DragSessionController: NSObject, NSDraggingSource {
         self.recents = recents
         self.delivery = delivery
         self.policyExcludedItemIDs = policyExcludedItemIDs
+        self.keepOnShelfWhenDropped = keepOnShelfWhenDropped
         self.onSuccessfulDrop = onSuccessfulDrop
         self.onSourceDragEnded = onSourceDragEnded
         self.anchorOffset = dragAnchorOffset
@@ -58,13 +63,20 @@ final class DragSessionController: NSObject, NSDraggingSource {
         .copy
     }
 
+    /// Prevents macOS from filtering `.copy` down to `.move` (i.e. rejecting the
+    /// drop) while the user holds ⌘ to keep a copy on the shelf.
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool {
+        true
+    }
+
     func draggingSession(_ session: NSDraggingSession,
                          endedAt screenPoint: NSPoint,
                          operation: NSDragOperation) {
-        completeDrag(operation: operation)
+        let commandHeldAtDrop = NSEvent.modifierFlags.contains(.command)
+        completeDrag(operation: operation, commandHeldAtDrop: commandHeldAtDrop)
     }
 
-    func completeDrag(operation: NSDragOperation) {
+    func completeDrag(operation: NSDragOperation, commandHeldAtDrop: Bool = false) {
         // End the gesture before auto-hide or the removal prompt can run a nested event loop.
         onSourceDragEnded?()
         defer { fileAccess = nil }
@@ -78,6 +90,10 @@ final class DragSessionController: NSObject, NSDraggingSource {
             return
         }
         onSuccessfulDrop?()
+        if keepOnShelfWhenDropped || commandHeldAtDrop {
+            delivery?.noteSessionEnded(id: sessionID, accepted: true)
+            return
+        }
         switch settings.dragOutRemovalPolicy {
         case .keep:
             break

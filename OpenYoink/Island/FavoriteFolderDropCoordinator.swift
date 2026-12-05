@@ -43,7 +43,7 @@ final class FavoriteFolderDropCoordinator {
                                                   viewport: viewport, addFrame: addFrame)
         switch hit {
         case .folder(let id):
-            guard !folders.isUnavailable(id), folders.items.contains(where: { $0.id == id }),
+            guard !folders.isUnavailable(id), folders.isCopyDestination(id),
                   Self.hasFiles(context) else { return false }
         case .addFavorite:
             guard !context.isInternal, folders.canImportFolders(from: context.pasteboard) else { return false }

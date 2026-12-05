@@ -19,10 +19,6 @@ struct SettingsMigration {
 
         legacyEdgeTriggerEnabled = defaults.bool(forKey: SettingsKeys.edgeTriggerEnabled)
         persistedDragMode = defaults.string(forKey: SettingsKeys.dragAutoAppearMode)
-        // Preserve settings written by an earlier development build of the
-        // dual-surface feature, which predates the explicit migration version.
-        // Only inspect the app's real persistent domain for `.standard`;
-        // isolated test/UI suites must not inherit the host app's preferences.
         let standardPersistentDomain: [String: Any]? = if defaults === UserDefaults.standard,
                                                           let domain = Bundle.main.bundleIdentifier {
             defaults.persistentDomain(forName: domain)
@@ -60,11 +56,6 @@ struct SettingsMigration {
         let resolvedIslandShelfEnabled: Bool
         let resolvedPreferredSurface: SettingsStore.PreferredShelfSurface
         if needsSurfaceMigration {
-            // Registration-domain defaults are process-wide, so a pristine
-            // isolated UserDefaults suite can still appear to contain the
-            // legacy `.classic` value after another SettingsStore is created.
-            // An actual legacy Island choice still overrides that value, while
-            // onboarding persistence identifies an established classic user.
             let isFreshInstall = !hadOnboarding
                 && legacyPresentationMode != .island
             if isFreshInstall {
@@ -116,14 +107,11 @@ struct SettingsMigration {
     }
 
     func resolveModules(configurationData: Data?, existingInstallation: Bool,
-                        shelfEnabled: Bool, timerEnabled: Bool,
-                        batteryEnabled: Bool, mediaEnabled: Bool) -> IslandModuleConfiguration {
+                        shelfEnabled: Bool, timerEnabled: Bool) -> IslandModuleConfiguration {
         let migratedModuleConfiguration = Self.migratedModuleConfiguration(
             existingInstallation: existingInstallation,
             shelfEnabled: shelfEnabled,
-            timerEnabled: timerEnabled,
-            batteryEnabled: batteryEnabled,
-            mediaEnabled: mediaEnabled
+            timerEnabled: timerEnabled
         )
         if let persistedModuleConfigurationData = configurationData {
             do {
@@ -131,7 +119,15 @@ struct SettingsMigration {
                     IslandModuleConfiguration.self,
                     from: persistedModuleConfigurationData
                 )
+                let retired = IslandModuleID.retiredBuiltInIDs
+                let hadRetired = decoded.enabledModuleIDs.contains { retired.contains($0) }
+                    || decoded.pinnedModuleIDs.contains { retired.contains($0) }
+                decoded.enabledModuleIDs.removeAll { retired.contains($0) }
+                decoded.pinnedModuleIDs.removeAll { retired.contains($0) }
                 decoded.normalize()
+                if hadRetired, let encoded = try? JSONEncoder().encode(decoded) {
+                    defaults.set(encoded, forKey: SettingsKeys.islandModuleConfiguration)
+                }
                 return decoded
             } catch {
                 if defaults.data(forKey: SettingsKeys.islandModuleConfigurationCorruptBackup) == nil {
@@ -151,23 +147,20 @@ struct SettingsMigration {
     private static func migratedModuleConfiguration(
         existingInstallation: Bool,
         shelfEnabled: Bool,
-        timerEnabled: Bool,
-        batteryEnabled: Bool,
-        mediaEnabled: Bool
+        timerEnabled: Bool
     ) -> IslandModuleConfiguration {
         if !existingInstallation {
             return IslandModuleConfiguration(
-                enabledModuleIDs: [.shelf, .transfers, .timer, .battery, .system],
-                pinnedModuleIDs: [.shelf, .timer, .system]
+                enabledModuleIDs: [.shelf, .folders, .timer, .system],
+                pinnedModuleIDs: [.shelf, .folders, .timer, .system]
             )
         }
 
         var enabled: [IslandModuleID] = []
         if shelfEnabled { enabled.append(.shelf) }
-        if mediaEnabled { enabled.append(.media) }
-        enabled.append(.transfers)
+        enabled.append(.folders)
         if timerEnabled { enabled.append(.timer) }
-        if batteryEnabled { enabled.append(.battery) }
+        enabled.append(.system)
         return IslandModuleConfiguration(
             enabledModuleIDs: enabled,
             pinnedModuleIDs: Array(enabled.prefix(
@@ -175,5 +168,4 @@ struct SettingsMigration {
             ))
         )
     }
-
 }

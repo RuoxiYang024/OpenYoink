@@ -69,7 +69,6 @@ final class ShelfKeyboardRouter {
             return true
         }
 
-        if isIsland, module == .clipboard { return false }
         if isIsland, module == .folders {
             return handleFavoriteFoldersKeyDown(event, modifiers: modifiers)
         }
@@ -135,9 +134,7 @@ final class ShelfKeyboardRouter {
 
     private func handleEscape(isIsland: Bool, module: IslandModuleID) {
         let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if isIsland, module == .clipboard {
-            collapseIsland(true)
-        } else if isIsland, module == .folders {
+        if isIsland, module == .folders {
             collapseIsland(animated)
         } else if quickLookCoordinator.isPreviewing {
             quickLookCoordinator.dismiss()
