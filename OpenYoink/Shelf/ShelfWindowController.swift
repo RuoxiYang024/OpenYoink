@@ -106,6 +106,7 @@ final class ShelfWindowController: NSObject {
 
     private lazy var islandSurface = IslandSurfaceController(
         panel: islandPanel, settings: settings, modules: islandModules,
+        shelfStore: store,
         quickLookCoordinator: quickLookCoordinator
     )
 
@@ -659,6 +660,9 @@ final class ShelfWindowController: NSObject {
         )
         if appState.isShelfVisible {
             applyClassicLayout()
+        }
+        if settings.islandEnabled, islandActivityCoordinator.surfaceState.isExpanded {
+            islandSurface.scheduleIslandLayoutUpdate()
         }
         if shouldAutoHide {
             hideShelf(animated: true)

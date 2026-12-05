@@ -3,6 +3,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct FavoriteFoldersModuleView: View {
+    var isCompact = false
+    var onInteract: (() -> Void)?
+
     @Environment(FavoriteFoldersStore.self) private var store
     @Environment(FavoriteFolderDropCoordinator.self) private var copyCoordinator
     @Environment(DropTargetState.self) private var dropTargetState
@@ -13,89 +16,105 @@ struct FavoriteFoldersModuleView: View {
     @State private var renameTargetID: UUID?
     @State private var renameText = ""
 
-    private let columns = [
-        GridItem(.flexible(minimum: 120), spacing: 8),
-        GridItem(.flexible(minimum: 120), spacing: 8),
-    ]
+    private var columns: [GridItem] {
+        let minimum: CGFloat = isCompact ? 96 : 120
+        let spacing: CGFloat = isCompact ? 6 : 8
+        return [
+            GridItem(.flexible(minimum: minimum), spacing: spacing),
+            GridItem(.flexible(minimum: minimum), spacing: spacing),
+        ]
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            IslandModuleHeader(
-                title: "Quick Access",
-                subtitle: headerSubtitle,
-                systemImage: "folder"
-            )
-            .overlay(alignment: .trailing) {
-                Button(action: chooseFolders) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 30, height: 30)
-                        .background {
-                            Circle()
-                                .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.9))
-                                .overlay {
-                                    Circle()
-                                        .strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
-                                }
-                                .shadow(
-                                    color: Color.accentColor.opacity(isAddButtonHovering ? 0.45 : 0.3),
-                                    radius: isAddButtonHovering ? 6 : 4,
-                                    y: 2
-                                )
-                        }
-                        .contentShape(Circle())
-                        .scaleEffect(isAddButtonHovering ? 1.06 : 1)
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    isAddButtonHovering = hovering
-                }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.14),
-                           value: isAddButtonHovering)
-                .accessibilityLabel(Text("Add files or folders"))
-                .help(Text("Add files or folders"))
+        VStack(spacing: isCompact ? 6 : 10) {
+            if isCompact {
+                compactHeader
+            } else {
+                fullHeader
             }
 
             if let noticeMessage = store.noticeMessage {
                 notice(message: noticeMessage, isError: store.noticeIsError)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            HStack(spacing: 6) {
+
+            HStack(spacing: 5) {
                 Image(systemName: "plus.rectangle.on.folder")
-                Text("Drop a file or folder here to add a favorite")
+                    .font(.system(size: isCompact ? 10 : 12, weight: .medium))
+                Text(isCompact
+                     ? String(localized: "Drop to pin file or folder")
+                     : String(localized: "Drop a file or folder here to add a favorite"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
                 Spacer(minLength: 0)
             }
-            .font(.caption).foregroundStyle(IslandVisualStyle.secondaryText)
-            .padding(8)
-            .background(copyCoordinator.target == .addFavorite ? IslandVisualStyle.selectedFill : IslandVisualStyle.cardFill,
-                        in: RoundedRectangle(cornerRadius: 7))
+            .font(isCompact ? .system(size: 10, weight: .medium) : .caption)
+            .foregroundStyle(copyCoordinator.target == .addFavorite
+                             ? Color.white
+                             : IslandVisualStyle.secondaryText)
+            .padding(.horizontal, isCompact ? 7 : 8)
+            .padding(.vertical, isCompact ? 4.5 : 8)
+            .background(copyCoordinator.target == .addFavorite
+                        ? IslandVisualStyle.selectedFill
+                        : IslandVisualStyle.cardFill,
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay {
+                if copyCoordinator.target == .addFavorite {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 1)
+                }
+            }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.addFrame = $0 }
 
             if copyCoordinator.isCopying {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ProgressView(value: Double(copyCoordinator.completed), total: Double(max(1, copyCoordinator.total)))
-                    Text("\(copyCoordinator.completed) / \(copyCoordinator.total)").font(.caption.monospacedDigit())
-                    Button("Cancel") { copyCoordinator.cancelCopy() }.buttonStyle(.plain)
+                    Text("\(copyCoordinator.completed)/\(copyCoordinator.total)")
+                        .font(.system(size: 10).monospacedDigit())
+                    Button("Cancel") { copyCoordinator.cancelCopy() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10, weight: .semibold))
                 }
             } else if let message = copyCoordinator.message {
-                Text(message).font(.caption).foregroundStyle(IslandVisualStyle.secondaryText).lineLimit(2)
+                Text(message)
+                    .font(isCompact ? .system(size: 9.5) : .caption)
+                    .foregroundStyle(IslandVisualStyle.secondaryText)
+                    .lineLimit(isCompact ? 1 : 2)
             }
 
             if store.items.isEmpty {
-                IslandEmptyState(
-                    title: "No favorites",
-                    message: "Add files or folders you open often.",
-                    systemImage: "folder.badge.plus"
-                )
+                if isCompact {
+                    VStack(spacing: 4) {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.34))
+                        Text("No favorites")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.76))
+                        Text("Add files or folders you open often.")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.white.opacity(0.42))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    IslandEmptyState(
+                        title: "No favorites",
+                        message: "Add files or folders you open often.",
+                        systemImage: "folder.badge.plus"
+                    )
+                }
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 8) {
+                    LazyVGrid(columns: columns, spacing: isCompact ? 6 : 8) {
                         ForEach(store.items) { item in
                             FavoriteFolderTile(
                                 item: item,
                                 isSelected: store.selectedID == item.id,
                                 isUnavailable: store.isUnavailable(item.id),
+                                isCompact: isCompact,
+                                onInteract: onInteract,
                                 onRename: {
                                     renameText = item.displayName
                                     renameTargetID = item.id
@@ -113,8 +132,23 @@ struct FavoriteFoldersModuleView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.viewport = $0 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(isCompact ? 8 : 2)
+        .background {
+            if isCompact {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(0.04))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                copyCoordinator.target != nil
+                                    ? Color.accentColor.opacity(0.55)
+                                    : IslandVisualStyle.hairline,
+                                lineWidth: copyCoordinator.target != nil ? 1.2 : 0.75
+                            )
+                    }
+            }
+        }
         .onDisappear {
             copyCoordinator.tileFrames.removeAll()
             copyCoordinator.viewport = .zero
@@ -122,7 +156,7 @@ struct FavoriteFoldersModuleView: View {
             copyCoordinator.resetTarget()
         }
         .overlay {
-            if dropTargetState.isTargeted {
+            if !isCompact && dropTargetState.isTargeted {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .background {
@@ -145,6 +179,79 @@ struct FavoriteFoldersModuleView: View {
                 }
                 renameTargetID = nil
             }
+        }
+    }
+
+    private var compactHeader: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "folder.fill")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+            Text("Quick Access")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+            if !store.items.isEmpty {
+                Text("\(store.items.count)")
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.50))
+            }
+            Spacer(minLength: 4)
+            Button(action: chooseFolders) {
+                Image(systemName: "plus")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 20, height: 20)
+                    .background {
+                        Circle()
+                            .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.86))
+                    }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { isAddButtonHovering = $0 }
+            .accessibilityLabel(Text("Add files or folders"))
+            .help(Text("Add files or folders"))
+        }
+        .frame(height: 20)
+    }
+
+    private var fullHeader: some View {
+        IslandModuleHeader(
+            title: "Quick Access",
+            subtitle: headerSubtitle,
+            systemImage: "folder"
+        )
+        .overlay(alignment: .trailing) {
+            Button(action: chooseFolders) {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 30, height: 30)
+                    .background {
+                        Circle()
+                            .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.9))
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
+                            }
+                            .shadow(
+                                color: Color.accentColor.opacity(isAddButtonHovering ? 0.45 : 0.3),
+                                radius: isAddButtonHovering ? 6 : 4,
+                                y: 2
+                            )
+                    }
+                    .contentShape(Circle())
+                    .scaleEffect(isAddButtonHovering ? 1.06 : 1)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isAddButtonHovering = hovering
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14),
+                       value: isAddButtonHovering)
+            .accessibilityLabel(Text("Add files or folders"))
+            .help(Text("Add files or folders"))
         }
     }
 
@@ -223,25 +330,27 @@ private struct FavoriteFolderTile: View {
     let item: FavoriteFolder
     let isSelected: Bool
     let isUnavailable: Bool
+    let isCompact: Bool
+    let onInteract: (() -> Void)?
     let onRename: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: isCompact ? 7 : 10) {
             Image(systemName: iconSystemName)
-                .font(.system(size: 23, weight: .medium))
+                .font(.system(size: isCompact ? 17 : 23, weight: .medium))
                 .foregroundStyle(isUnavailable ? Color.orange : Color.accentColor)
-                .frame(width: 30)
+                .frame(width: isCompact ? 22 : 30)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: isCompact ? 1.5 : 3) {
                 Text(item.displayName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: isCompact ? 10.5 : 11, weight: .semibold))
                     .foregroundStyle(IslandVisualStyle.primaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(isUnavailable
                      ? String(localized: "Unavailable")
                      : item.parentDisplayName)
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .font(.system(size: isCompact ? 8.5 : 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(isUnavailable ? Color.orange.opacity(0.88)
                                      : IslandVisualStyle.tertiaryText)
                     .lineLimit(1)
@@ -249,8 +358,10 @@ private struct FavoriteFolderTile: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+        .padding(.horizontal, isCompact ? 7 : 10)
+        .frame(maxWidth: .infinity,
+               minHeight: isCompact ? 42 : 56,
+               maxHeight: isCompact ? 42 : 56)
         .background(tileBackground)
         .overlay(tileBorder)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -282,6 +393,7 @@ private struct FavoriteFolderTile: View {
         TapGesture(count: 2)
             .exclusively(before: TapGesture(count: 1))
             .onEnded { result in
+                onInteract?()
                 NSApp.currentEvent?.window?.makeKey()
                 switch result {
                 case .first:

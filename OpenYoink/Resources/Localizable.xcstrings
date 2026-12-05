@@ -5484,6 +5484,66 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Unpin Island" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消固定灵动岛" } }
       }
+    },
+    "Drop to pin file or folder" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Drop to pin file or folder" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拖到此处固定文件或文件夹" } }
+      }
+    },
+    "Drop a file or folder here to add a favorite" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Drop a file or folder here to add a favorite" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拖入文件或文件夹以添加到收藏" } }
+      }
+    },
+    "Add files or folders" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add files or folders" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加文件或文件夹" } }
+      }
+    },
+    "Files & folders" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Files & folders" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "文件与文件夹" } }
+      }
+    },
+    "Add to Quick Access" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add to Quick Access" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加到快速访问" } }
+      }
+    },
+    "Drop files to stage" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Drop files to stage" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "松开放入暂存架" } }
+      }
+    },
+    "Stored as references without copying originals" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stored as references without copying originals" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅保存路径引用，不复制原文件" } }
+      }
+    },
+    "Show system details" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show system details" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "展开系统详情" } }
+      }
+    },
+    "Hide system details" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide system details" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "收起系统详情" } }
+      }
+    },
+    "Back to timer" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back to timer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "返回计时器" } }
+      }
     }
   },
   "version" : "1.0"

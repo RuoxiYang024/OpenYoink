@@ -108,7 +108,7 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.preferredShelfSurface, .island)
         XCTAssertEqual(store.effectivePreferredShelfSurface, .classic)
         XCTAssertTrue(store.islandHoverRevealEnabled)
-        XCTAssertFalse(store.islandDragApproachEnabled)
+        XCTAssertTrue(store.islandDragApproachEnabled)
         XCTAssertTrue(store.islandTimerEnabled)
         XCTAssertTrue(store.isIslandModuleEnabled(.folders))
         XCTAssertTrue(store.isIslandModulePinned(.folders))
@@ -252,14 +252,14 @@ final class SettingsStoreTests: XCTestCase {
         store.shelfPlacement = .island
         store.islandDisplayTarget = .display("display-uuid")
         store.islandHoverRevealEnabled = false
-        store.islandDragApproachEnabled = true
+        store.islandDragApproachEnabled = false
         store.islandTimerEnabled = false
 
         let reloaded = SettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.shelfPresentationMode, .island)
         XCTAssertEqual(reloaded.islandDisplayTarget, .display("display-uuid"))
         XCTAssertFalse(reloaded.islandHoverRevealEnabled)
-        XCTAssertTrue(reloaded.islandDragApproachEnabled)
+        XCTAssertFalse(reloaded.islandDragApproachEnabled)
         XCTAssertFalse(reloaded.islandTimerEnabled)
     }
 

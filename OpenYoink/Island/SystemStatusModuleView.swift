@@ -1,9 +1,400 @@
 import AppKit
 import SwiftUI
 
+extension SystemMetricSeverity {
+    var indicatorColor: Color? {
+        switch self {
+        case .normal: nil
+        case .warning: .orange
+        case .critical: .red
+        }
+    }
+}
+
+private enum SystemStatusFormatting {
+    static func memoryPercent(_ snapshot: SystemSnapshot) -> String {
+        guard let used = snapshot.memoryUsedBytes,
+              let total = snapshot.memoryTotalBytes,
+              total > 0 else {
+            return "--"
+        }
+        return "\(Int((Double(used) / Double(total) * 100).rounded()))%"
+    }
+
+    static func memorySummary(_ snapshot: SystemSnapshot) -> String {
+        guard let used = snapshot.memoryUsedBytes,
+              let total = snapshot.memoryTotalBytes else {
+            return String(localized: "Not Available")
+        }
+        return "\(ByteCountFormatter.string(fromByteCount: Int64(used), countStyle: .memory)) / \(ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .memory))"
+    }
+
+    static func networkDownload(_ snapshot: SystemSnapshot, compact: Bool = false) -> String {
+        guard let down = snapshot.networkDownloadBytesPerSecond,
+              snapshot.networkUploadBytesPerSecond != nil else {
+            return compact ? "--" : String(localized: "Not Available")
+        }
+        return "↓ \(rate(down))"
+    }
+
+    static func networkUpload(_ snapshot: SystemSnapshot) -> String? {
+        guard let up = snapshot.networkUploadBytesPerSecond else { return nil }
+        return "↑ \(rate(up))"
+    }
+
+    static func batterySummary(_ snapshot: SystemSnapshot) -> String {
+        snapshot.battery.map { "\($0.percentage)%" }
+            ?? String(localized: "Not Available")
+    }
+
+    static func batteryDetail(_ snapshot: SystemSnapshot) -> String? {
+        guard let battery = snapshot.battery else { return nil }
+        let status = if battery.isCharging {
+            String(localized: "Charging")
+        } else if battery.isConnectedToPower {
+            String(localized: "Connected to Power")
+        } else {
+            String(localized: "On Battery")
+        }
+        guard let powerWatts = battery.powerWatts else { return status }
+        return "\(status) · \(BatteryPowerFormatting.string(watts: powerWatts))"
+    }
+
+    static func pressureTitle(_ pressure: SystemMemoryPressure) -> String? {
+        switch pressure {
+        case .normal: String(localized: "Normal")
+        case .warning: String(localized: "Warning")
+        case .critical: String(localized: "Critical")
+        case .unavailable: nil
+        }
+    }
+
+    static func thermalTitle(_ status: SystemThermalStatus) -> String {
+        switch status {
+        case .nominal: String(localized: "Nominal")
+        case .fair: String(localized: "Fair")
+        case .serious: String(localized: "Serious")
+        case .critical: String(localized: "Critical")
+        case .unavailable: String(localized: "Not Available")
+        }
+    }
+
+    static func percent(_ value: Double?, compact: Bool = false) -> String {
+        value.map { String(format: "%.0f%%", $0 * 100) }
+            ?? (compact ? "--" : String(localized: "Not Available"))
+    }
+
+    static func bytes(_ value: Int64?, compact: Bool = false) -> String {
+        value.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+            ?? (compact ? "--" : String(localized: "Not Available"))
+    }
+
+    static func rate(_ value: Double) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(max(0, value)), countStyle: .file) + "/s"
+    }
+
+    @MainActor
+    @ViewBuilder
+    static func applicationIcon(_ application: SystemProcessMetric, size: CGFloat = 17) -> some View {
+        if let icon = NSRunningApplication(
+            processIdentifier: application.processIdentifier
+        )?.icon {
+            Image(nsImage: icon)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: "app.fill")
+                .font(.system(size: size * 0.72))
+                .foregroundStyle(.white.opacity(0.5))
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+/// Single-row read-only system status bar for the unified Island dashboard.
+/// Surfaces elevated memory, thermal, and disk conditions silently via tinted
+/// values and status dots, and expands inline details on click.
+struct IslandCompactSystemBar: View {
+    @Environment(SystemStatusModuleStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var isExpanded: Bool
+    @State private var isBarHovering = false
+
+    private var snapshot: SystemSnapshot { store.snapshot }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Button {
+                if reduceMotion {
+                    isExpanded.toggle()
+                } else {
+                    withAnimation(.smooth(duration: 0.24)) {
+                        isExpanded.toggle()
+                    }
+                }
+            } label: {
+                HStack(spacing: 0) {
+                    compactMetric(
+                        systemImage: "cpu",
+                        label: "CPU",
+                        value: SystemStatusFormatting.percent(snapshot.cpuUsage, compact: true),
+                        severity: .normal
+                    )
+                    barDivider
+                    compactMetric(
+                        systemImage: "memorychip",
+                        label: "Memory",
+                        value: SystemStatusFormatting.memoryPercent(snapshot),
+                        severity: snapshot.memorySeverity
+                    )
+                    barDivider
+                    compactMetric(
+                        systemImage: "network",
+                        label: nil,
+                        value: SystemStatusFormatting.networkDownload(snapshot, compact: true),
+                        severity: .normal
+                    )
+                    barDivider
+                    compactMetric(
+                        systemImage: "internaldrive",
+                        label: nil,
+                        value: SystemStatusFormatting.bytes(snapshot.diskAvailableBytes, compact: true),
+                        severity: snapshot.diskSeverity
+                    )
+
+                    if let thermalColor = snapshot.thermalSeverity.indicatorColor {
+                        HStack(spacing: 3) {
+                            Image(systemName: "thermometer.high")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Circle()
+                                .fill(thermalColor)
+                                .frame(width: 5, height: 5)
+                        }
+                        .foregroundStyle(thermalColor)
+                        .padding(.leading, 4)
+                        .help(Text(SystemStatusFormatting.thermalTitle(snapshot.thermalStatus)))
+                    }
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(isBarHovering ? 0.80 : 0.42))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        .frame(width: 18)
+                        .padding(.leading, 4)
+                }
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.white.opacity(isBarHovering || isExpanded ? 0.08 : 0.052))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(barBorderColor, lineWidth: 0.85)
+                        }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .onHover { isBarHovering = $0 }
+            .accessibilityLabel(Text(isExpanded
+                                     ? String(localized: "Hide system details")
+                                     : String(localized: "Show system details")))
+            .help(Text(isExpanded
+                       ? String(localized: "Hide system details")
+                       : String(localized: "Show system details")))
+
+            if isExpanded {
+                expandedDetails
+                    .transition(reduceMotion
+                                ? .opacity
+                                : .opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private var barBorderColor: Color {
+        if let tint = snapshot.highestSeverity.indicatorColor {
+            return tint.opacity(0.32)
+        }
+        return Color.white.opacity(isBarHovering || isExpanded ? 0.14 : 0.08)
+    }
+
+    private var barDivider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.08))
+            .frame(width: 1, height: 14)
+            .padding(.horizontal, 5)
+            .accessibilityHidden(true)
+    }
+
+    private func compactMetric(
+        systemImage: String,
+        label: LocalizedStringKey?,
+        value: String,
+        severity: SystemMetricSeverity
+    ) -> some View {
+        let tint = severity.indicatorColor
+        return HStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(tint?.opacity(0.92) ?? Color.white.opacity(0.48))
+            if let label {
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.50))
+                    .lineLimit(1)
+            }
+            Text(value)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint ?? Color.white.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+            if let tint {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 5, height: 5)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var expandedDetails: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                detailPill(
+                    title: "Memory",
+                    value: SystemStatusFormatting.memorySummary(snapshot),
+                    subtitle: SystemStatusFormatting.pressureTitle(snapshot.memoryPressure),
+                    systemImage: "memorychip",
+                    severity: snapshot.memorySeverity
+                )
+                detailPill(
+                    title: "Battery",
+                    value: SystemStatusFormatting.batterySummary(snapshot),
+                    subtitle: SystemStatusFormatting.batteryDetail(snapshot),
+                    systemImage: "battery.75percent",
+                    severity: .normal
+                )
+                detailPill(
+                    title: "Thermal",
+                    value: SystemStatusFormatting.thermalTitle(snapshot.thermalStatus),
+                    subtitle: snapshot.isLowPowerModeEnabled
+                        ? String(localized: "Low Power Mode")
+                        : SystemStatusFormatting.networkUpload(snapshot),
+                    systemImage: "thermometer.medium",
+                    severity: snapshot.thermalSeverity
+                )
+            }
+            .frame(height: 44)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Highest usage applications")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.48))
+
+                if snapshot.topApplications.isEmpty {
+                    Text("Not Available")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.36))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVStack(spacing: 2) {
+                            ForEach(snapshot.topApplications.prefix(6)) { application in
+                                HStack(spacing: 7) {
+                                    SystemStatusFormatting.applicationIcon(application, size: 14)
+                                    Text(application.name)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.86))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(SystemStatusFormatting.percent(application.cpuUsage, compact: true))
+                                        .font(.system(size: 10, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white.opacity(0.60))
+                                        .frame(width: 36, alignment: .trailing)
+                                    Text(SystemStatusFormatting.bytes(application.memoryBytes.map(Int64.init), compact: true))
+                                        .font(.system(size: 10, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white.opacity(0.60))
+                                        .frame(width: 54, alignment: .trailing)
+                                }
+                                .frame(height: 18)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: 78, alignment: .top)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.038))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(IslandVisualStyle.hairline, lineWidth: 0.75)
+                    }
+            }
+        }
+        .frame(height: IslandGeometryResolver.systemDetailsExtraHeight - 6, alignment: .top)
+    }
+
+    private func detailPill(
+        title: LocalizedStringKey,
+        value: String,
+        subtitle: String?,
+        systemImage: String,
+        severity: SystemMetricSeverity
+    ) -> some View {
+        let tint = severity.indicatorColor
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(tint?.opacity(0.9) ?? Color.white.opacity(0.46))
+                Text(title)
+                    .foregroundStyle(Color.white.opacity(0.46))
+                if let tint {
+                    Circle().fill(tint).frame(width: 4.5, height: 4.5)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 8.5, weight: .semibold))
+            Text(value)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint ?? Color.white.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(tint?.opacity(0.82) ?? Color.white.opacity(0.42))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.045))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(tint?.opacity(0.28) ?? IslandVisualStyle.hairline, lineWidth: 0.75)
+                }
+        }
+    }
+}
+
 struct IslandSystemStatusView: View {
     @Environment(SystemStatusModuleStore.self) private var store
-    @State private var detailAlert: IslandActivity?
 
     private let columns = [
         GridItem(.flexible(), spacing: 8),
@@ -22,82 +413,81 @@ struct IslandSystemStatusView: View {
             LazyVGrid(columns: columns, spacing: 8) {
                 metricCard(
                     title: "CPU",
-                    value: percent(store.snapshot.cpuUsage),
+                    value: SystemStatusFormatting.percent(store.snapshot.cpuUsage),
                     detail: nil,
-                    systemImage: "cpu"
+                    systemImage: "cpu",
+                    severity: .normal
                 )
                 metricCard(
                     title: "Memory",
-                    value: memorySummary,
-                    detail: pressureTitle,
-                    systemImage: "memorychip"
+                    value: SystemStatusFormatting.memorySummary(store.snapshot),
+                    detail: SystemStatusFormatting.pressureTitle(store.snapshot.memoryPressure),
+                    systemImage: "memorychip",
+                    severity: store.snapshot.memorySeverity
                 )
                 metricCard(
                     title: "Network",
-                    value: networkSummary,
-                    detail: networkDetail,
-                    systemImage: "network"
+                    value: SystemStatusFormatting.networkDownload(store.snapshot),
+                    detail: SystemStatusFormatting.networkUpload(store.snapshot),
+                    systemImage: "network",
+                    severity: .normal
                 )
                 metricCard(
                     title: "Disk",
-                    value: bytes(store.snapshot.diskAvailableBytes),
+                    value: SystemStatusFormatting.bytes(store.snapshot.diskAvailableBytes),
                     detail: String(localized: "available"),
-                    systemImage: "internaldrive"
+                    systemImage: "internaldrive",
+                    severity: store.snapshot.diskSeverity
                 )
                 metricCard(
                     title: "Battery",
-                    value: batterySummary,
-                    detail: batteryDetail,
-                    systemImage: "battery.75percent"
+                    value: SystemStatusFormatting.batterySummary(store.snapshot),
+                    detail: SystemStatusFormatting.batteryDetail(store.snapshot),
+                    systemImage: "battery.75percent",
+                    severity: .normal
                 )
                 metricCard(
                     title: "Thermal",
-                    value: thermalTitle,
+                    value: SystemStatusFormatting.thermalTitle(store.snapshot.thermalStatus),
                     detail: store.snapshot.isLowPowerModeEnabled
                         ? String(localized: "Low Power Mode") : nil,
-                    systemImage: "thermometer.medium"
+                    systemImage: "thermometer.medium",
+                    severity: store.snapshot.thermalSeverity
                 )
-            }
-
-            if !store.alerts.isEmpty {
-                alertStrip
             }
 
             applicationList
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .alert(detailAlert?.title ?? "", isPresented: Binding(
-            get: { detailAlert != nil }, set: { if !$0 { detailAlert = nil } }
-        )) {
-            Button("OK", role: .cancel) { detailAlert = nil }
-            Button("Ignore Once") {
-                if let detailAlert { store.ignoreAlert(id: detailAlert.id) }
-                detailAlert = nil
-            }
-        } message: { Text(detailAlert?.detail ?? "") }
     }
 
     private func metricCard(
         title: LocalizedStringKey,
         value: String,
         detail: String?,
-        systemImage: String
+        systemImage: String,
+        severity: SystemMetricSeverity
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let tint = severity.indicatorColor
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: systemImage)
                 Text(title)
+                if let tint {
+                    Circle().fill(tint).frame(width: 5, height: 5)
+                }
             }
             .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.48))
+            .foregroundStyle(tint?.opacity(0.88) ?? .white.opacity(0.48))
             Text(value)
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(tint ?? .white.opacity(0.92))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             if let detail {
                 Text(detail)
                     .font(.system(size: 8.5))
-                    .foregroundStyle(.white.opacity(0.42))
+                    .foregroundStyle(tint?.opacity(0.78) ?? .white.opacity(0.42))
                     .lineLimit(1)
             }
         }
@@ -109,48 +499,9 @@ struct IslandSystemStatusView: View {
                 .fill(Color.white.opacity(0.055))
                 .overlay {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.75)
+                        .strokeBorder(tint?.opacity(0.28) ?? Color.white.opacity(0.06), lineWidth: 0.75)
                 }
         }
-    }
-
-    private var alertStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                ForEach(store.alerts) { alert in
-                    HStack(spacing: 7) {
-                        Image(systemName: alert.systemImage)
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(alert.title)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.90))
-                                .lineLimit(1)
-                            if let detail = alert.detail {
-                                Text(detail)
-                                    .font(.system(size: 8.5))
-                                    .foregroundStyle(.white.opacity(0.48))
-                                    .lineLimit(1)
-                            }
-                        }
-                        Button("View Details") { detailAlert = alert }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                        Button("Ignore Once") { store.ignoreAlert(id: alert.id) }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 9))
-                            .foregroundStyle(.white.opacity(0.56))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background {
-                        Capsule().fill(Color.orange.opacity(0.10))
-                    }
-                }
-            }
-        }
-        .frame(height: 34)
     }
 
     private var applicationList: some View {
@@ -169,17 +520,17 @@ struct IslandSystemStatusView: View {
                     LazyVStack(spacing: 3) {
                         ForEach(store.snapshot.topApplications) { application in
                             HStack(spacing: 8) {
-                                applicationIcon(application)
+                                SystemStatusFormatting.applicationIcon(application)
                                 Text(application.name)
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(.white.opacity(0.86))
                                     .lineLimit(1)
                                 Spacer()
-                                Text(percent(application.cpuUsage))
+                                Text(SystemStatusFormatting.percent(application.cpuUsage))
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.white.opacity(0.62))
                                     .frame(width: 42, alignment: .trailing)
-                                Text(bytes(application.memoryBytes.map(Int64.init)))
+                                Text(SystemStatusFormatting.bytes(application.memoryBytes.map(Int64.init)))
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.white.opacity(0.62))
                                     .frame(width: 58, alignment: .trailing)
@@ -200,94 +551,6 @@ struct IslandSystemStatusView: View {
         .background {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(Color.white.opacity(0.04))
-        }
-    }
-
-    private var memorySummary: String {
-        guard let used = store.snapshot.memoryUsedBytes,
-              let total = store.snapshot.memoryTotalBytes else {
-            return String(localized: "Not Available")
-        }
-        return "\(ByteCountFormatter.string(fromByteCount: Int64(used), countStyle: .memory)) / \(ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .memory))"
-    }
-
-    private var networkSummary: String {
-        guard let down = store.snapshot.networkDownloadBytesPerSecond,
-              store.snapshot.networkUploadBytesPerSecond != nil else {
-            return String(localized: "Not Available")
-        }
-        return "↓ \(rate(down))"
-    }
-
-    private var networkDetail: String? {
-        guard let up = store.snapshot.networkUploadBytesPerSecond else { return nil }
-        return "↑ \(rate(up))"
-    }
-
-    private var batterySummary: String {
-        store.snapshot.battery.map { "\($0.percentage)%" }
-            ?? String(localized: "Not Available")
-    }
-
-    private var batteryDetail: String? {
-        guard let battery = store.snapshot.battery else { return nil }
-        let status = if battery.isCharging {
-            String(localized: "Charging")
-        } else if battery.isConnectedToPower {
-            String(localized: "Connected to Power")
-        } else {
-            String(localized: "On Battery")
-        }
-        guard let powerWatts = battery.powerWatts else { return status }
-        return "\(status) · \(BatteryPowerFormatting.string(watts: powerWatts))"
-    }
-
-    private var pressureTitle: String? {
-        switch store.snapshot.memoryPressure {
-        case .normal: String(localized: "Normal")
-        case .warning: String(localized: "Warning")
-        case .critical: String(localized: "Critical")
-        case .unavailable: nil
-        }
-    }
-
-    private var thermalTitle: String {
-        switch store.snapshot.thermalStatus {
-        case .nominal: String(localized: "Nominal")
-        case .fair: String(localized: "Fair")
-        case .serious: String(localized: "Serious")
-        case .critical: String(localized: "Critical")
-        case .unavailable: String(localized: "Not Available")
-        }
-    }
-
-    private func percent(_ value: Double?) -> String {
-        value.map { String(format: "%.0f%%", $0 * 100) }
-            ?? String(localized: "Not Available")
-    }
-
-    private func bytes(_ value: Int64?) -> String {
-        value.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
-            ?? String(localized: "Not Available")
-    }
-
-    private func rate(_ value: Double) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file) + "/s"
-    }
-
-    @ViewBuilder
-    private func applicationIcon(_ application: SystemProcessMetric) -> some View {
-        if let icon = NSRunningApplication(
-            processIdentifier: application.processIdentifier
-        )?.icon {
-            Image(nsImage: icon)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 17, height: 17)
-        } else {
-            Image(systemName: "app.fill")
-                .foregroundStyle(.white.opacity(0.5))
-                .frame(width: 17, height: 17)
         }
     }
 }

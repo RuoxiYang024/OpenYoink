@@ -35,6 +35,12 @@ struct SystemBatteryMetric: Codable, Sendable, Equatable {
     let powerWatts: Double?
 }
 
+enum SystemMetricSeverity: String, Codable, Sendable, Equatable {
+    case normal
+    case warning
+    case critical
+}
+
 struct SystemSnapshot: Codable, Sendable, Equatable {
     var sampledAt: Date
     var cpuUsage: Double?
@@ -49,6 +55,39 @@ struct SystemSnapshot: Codable, Sendable, Equatable {
     var thermalStatus: SystemThermalStatus
     var isLowPowerModeEnabled: Bool
     var topApplications: [SystemProcessMetric]
+
+    var memorySeverity: SystemMetricSeverity {
+        switch memoryPressure {
+        case .critical: .critical
+        case .warning: .warning
+        case .normal, .unavailable: .normal
+        }
+    }
+
+    var thermalSeverity: SystemMetricSeverity {
+        switch thermalStatus {
+        case .critical: .critical
+        case .serious: .warning
+        case .nominal, .fair, .unavailable: .normal
+        }
+    }
+
+    var diskSeverity: SystemMetricSeverity {
+        guard let available = diskAvailableBytes,
+              let total = diskTotalBytes,
+              total > 0 else { return .normal }
+        let ratio = Double(available) / Double(total)
+        if available < 10_000_000_000 && ratio < 0.05 { return .critical }
+        if available < 20_000_000_000 && ratio < 0.10 { return .warning }
+        return .normal
+    }
+
+    var highestSeverity: SystemMetricSeverity {
+        let levels = [memorySeverity, thermalSeverity, diskSeverity]
+        if levels.contains(.critical) { return .critical }
+        if levels.contains(.warning) { return .warning }
+        return .normal
+    }
 
     static func unavailable(at date: Date = Date()) -> Self {
         .init(
@@ -661,78 +700,13 @@ final class SystemStatusModuleStore: IslandModuleRuntime {
     }
 
     private func evaluateWarnings() {
-        let date = now()
-        var next: [IslandActivity] = []
-        if snapshot.memoryPressure == .warning || snapshot.memoryPressure == .critical {
-            next.append(.init(
-                id: "system.memory-pressure",
-                moduleID: .system,
-                priority: .systemWarning,
-                title: snapshot.memoryPressure == .critical
-                    ? String(localized: "Memory pressure is critical")
-                    : String(localized: "Memory pressure is high"),
-                detail: String(localized: "View system details"),
-                systemImage: "memorychip",
-                expiresAt: nil
-            ))
-        }
-        if snapshot.thermalStatus == .serious || snapshot.thermalStatus == .critical {
-            next.append(.init(
-                id: "system.thermal",
-                moduleID: .system,
-                priority: .systemWarning,
-                title: snapshot.thermalStatus == .critical
-                    ? String(localized: "Mac thermal state is critical")
-                    : String(localized: "Mac thermal state is serious"),
-                detail: String(localized: "Performance may be reduced"),
-                systemImage: "thermometer.high",
-                expiresAt: nil
-            ))
-        }
-        if let available = snapshot.diskAvailableBytes,
-           let total = snapshot.diskTotalBytes,
-           total > 0,
-           available < 20_000_000_000,
-           Double(available) / Double(total) < 0.10 {
-            next.append(.init(
-                id: "system.disk-space",
-                moduleID: .system,
-                priority: .systemWarning,
-                title: String(localized: "Disk space is low"),
-                detail: ByteCountFormatter.string(fromByteCount: available, countStyle: .file),
-                systemImage: "externaldrive.badge.exclamationmark",
-                expiresAt: nil
-            ))
-        }
-        for application in applicationAlertEvaluator.alerts(for: snapshot, at: date) {
-            next.append(.init(
-                id: "system.application.\(application.id)",
-                moduleID: .system,
-                priority: .systemWarning,
-                title: String(localized: "\(application.name) is using significant resources"),
-                detail: Self.applicationDetail(application),
-                systemImage: "app.badge",
-                expiresAt: date.addingTimeInterval(12)
-            ))
-        }
-
-        let currentConditionIDs = Set(next.map(\.id))
-        ignoredWarningIDs.formIntersection(currentConditionIDs)
-        let visible = next.filter { !ignoredWarningIDs.contains($0.id) }
-        let nextIDs = Set(visible.map(\.id))
-        for removedID in publishedWarningIDs.subtracting(nextIDs) {
+        // System metrics surface silently via colored dots and value tints in the
+        // Island status bar rather than hijacking the compact notch or popping alerts.
+        for removedID in publishedWarningIDs {
             continuation.yield(.activity(.removeActivity(id: removedID)))
         }
-        for activity in visible { continuation.yield(.activity(.publishActivity(activity))) }
-        publishedWarningIDs = nextIDs
-        alerts = visible
-    }
-
-    private static func applicationDetail(_ application: SystemProcessMetric) -> String {
-        let cpu = application.cpuUsage.map { String(format: "CPU %.0f%%", $0 * 100) }
-        let memory = application.memoryBytes.map {
-            ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory)
-        }
-        return [cpu, memory].compactMap { $0 }.joined(separator: " · ")
+        publishedWarningIDs = []
+        ignoredWarningIDs = []
+        alerts = []
     }
 }

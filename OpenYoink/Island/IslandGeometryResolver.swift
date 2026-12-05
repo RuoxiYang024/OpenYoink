@@ -80,6 +80,37 @@ enum IslandGeometryResolver {
                    height: max(screenFrame.maxY, compactFrame.maxY) - compactFrame.minY + 10)
         }
 
+        /// Hit zone for a physical notch, extending past `screenFrame.maxY`
+        /// because `CGRect.contains` excludes pointers pinned at `y == maxY`.
+        var physicalNotchHoverFrame: CGRect {
+            let topEdge = max(screenFrame.maxY, compactFrame.maxY) + 4
+            let minY = compactFrame.minY - 4
+            return CGRect(x: compactFrame.minX - 6,
+                          y: minY,
+                          width: compactFrame.width + 12,
+                          height: topEdge - minY)
+        }
+
+        /// Returns whether moving the pointer to `point` counts as touching the
+        /// collapsed Island so hover-reveal can expand straight into the full panel.
+        func containsHoverActivationPoint(
+            _ point: CGPoint,
+            floatingPresentation: IslandFloatingPresentation
+        ) -> Bool {
+            if hasPhysicalNotch {
+                return physicalNotchHoverFrame.contains(point)
+            }
+            if floatingEdgeRevealFrame.contains(point) { return true }
+            switch floatingPresentation {
+            case .capsule:
+                return compactFrame.insetBy(dx: -4, dy: -4).contains(point)
+            case .dot:
+                return floatingDotFrame.insetBy(dx: -6, dy: -6).contains(point)
+            case .hidden:
+                return false
+            }
+        }
+
         var cameraHousingWidth: CGFloat { cameraHousingFrame.width }
         var topInset: CGFloat { cameraHousingFrame.height }
     }
@@ -94,21 +125,30 @@ enum IslandGeometryResolver {
     static let floatingCompactSize = CGSize(width: 224, height: 38)
     static let floatingDotHitSize = CGSize(width: 44, height: 22)
     static let floatingDotDiameter: CGFloat = 10
-    static let maximumExpandedWidth: CGFloat = 440
+    static let maximumExpandedWidth: CGFloat = 500
     static let minimumExpandedWidth: CGFloat = 360
-    static let expandedPreferredHeight: CGFloat = 330
-    static let maximumExpandedHeightFraction: CGFloat = 0.6
+    static let expandedPreferredHeight: CGFloat = 292
+    static let systemDetailsExtraHeight: CGFloat = 136
+    static let shelfDrawerExtraHeight: CGFloat = 176
+    static let maximumExpandedHeightFraction: CGFloat = 0.68
 
     /// Chooses the screen under the pointer/drag and falls back to the first
     /// remaining screen after a display is unplugged. Keeping this selection
     /// pure makes negative-coordinate and hot-unplug behavior deterministic.
-    static func resolve(at point: CGPoint, screens: [ScreenGeometry]) -> Layout? {
+    static func resolve(
+        at point: CGPoint,
+        screens: [ScreenGeometry],
+        preferredExpandedHeight: CGFloat = expandedPreferredHeight
+    ) -> Layout? {
         guard let screen = screens.first(where: { $0.frame.contains(point) })
                 ?? screens.first else { return nil }
-        return resolve(screen: screen)
+        return resolve(screen: screen, preferredExpandedHeight: preferredExpandedHeight)
     }
 
-    static func resolve(screen: ScreenGeometry) -> Layout {
+    static func resolve(
+        screen: ScreenGeometry,
+        preferredExpandedHeight: CGFloat = expandedPreferredHeight
+    ) -> Layout {
         let left = screen.auxiliaryTopLeftArea
         let right = screen.auxiliaryTopRightArea
         // auxiliary areas have been observed in both screen-relative and global
@@ -153,7 +193,7 @@ enum IslandGeometryResolver {
                                 max(minimumExpandedWidth,
                                     min(availableWidth, maximumExpandedWidth)))
         let heightCap = max(260, screen.visibleFrame.height * maximumExpandedHeightFraction)
-        let expandedHeight = min(expandedPreferredHeight, heightCap)
+        let expandedHeight = min(max(120, preferredExpandedHeight), heightCap)
         let expanded = CGRect(x: horizontalAnchor - expandedWidth / 2,
                               y: topAnchor - expandedHeight,
                               width: expandedWidth,
@@ -162,7 +202,7 @@ enum IslandGeometryResolver {
         let activation = CGRect(x: horizontalAnchor - expandedWidth / 2,
                                 y: screen.frame.maxY - activationHeight,
                                 width: expandedWidth,
-                                height: activationHeight)
+                                height: activationHeight + 4)
         return Layout(hasPhysicalNotch: hasNotch,
                       cameraHousingFrame: housing,
                       // NSPanel rounds half-point window origins to whole

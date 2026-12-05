@@ -4,8 +4,11 @@ import QuartzCore
 
 @MainActor
 final class IslandSurfaceController: NSObject {
+    private static let hoverRevealDelay: Duration = .milliseconds(50)
+
     private let settings: SettingsStore
     private let modules: IslandModules
+    private let shelfStore: ShelfStore
     private let quickLookCoordinator: QuickLookCoordinator
     private let islandLogger = Log.make(category: "IslandPresentation")
     let panel: ShelfPanel
@@ -41,10 +44,12 @@ final class IslandSurfaceController: NSObject {
     private var isFloatingShrinkPending = false
     private var islandFrameTransition = ShelfFrameTransitionState()
     init(panel: ShelfPanel, settings: SettingsStore, modules: IslandModules,
+         shelfStore: ShelfStore,
          quickLookCoordinator: QuickLookCoordinator) {
         self.panel = panel
         self.settings = settings
         self.modules = modules
+        self.shelfStore = shelfStore
         self.quickLookCoordinator = quickLookCoordinator
         super.init()
         let islandActivityCoordinator = modules.islandActivityCoordinator
@@ -141,6 +146,11 @@ final class IslandSurfaceController: NSObject {
     func collapseIsland(animated: Bool = true) {
         guard settings.islandEnabled else { return }
         quickLookCoordinator.closeForShelfHide()
+        islandHoverTask?.cancel()
+        islandHoverTask = nil
+        floatingConcealTask?.cancel()
+        floatingConcealTask = nil
+        isFloatingIslandRevealed = false
         logIslandPresentation("collapse-request")
         islandActivityCoordinator.collapse()
         if !animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -268,6 +278,13 @@ final class IslandSurfaceController: NSObject {
         // the actual surface-state mutation.
         islandLayoutTask?.cancel()
         islandLayoutTask = nil
+        floatingConcealTask?.cancel()
+        floatingConcealTask = nil
+        floatingShrinkTask?.cancel()
+        floatingShrinkTask = nil
+        isFloatingShrinkPending = false
+        islandActivityCoordinator.floatingPresentation = .capsule
+        panel.ignoresMouseEvents = false
 
         let layout = islandLayout()
         islandActivityCoordinator.currentLayout = layout
@@ -283,23 +300,72 @@ final class IslandSurfaceController: NSObject {
         if !panel.isVisible { panel.orderFront(nil) }
     }
 
+    private func preferredExpandedHeight(
+        for screen: IslandGeometryResolver.ScreenGeometry
+    ) -> CGFloat {
+        let notchWidth = max(
+            0,
+            screen.frame.width - screen.auxiliaryTopLeftArea.width - screen.auxiliaryTopRightArea.width
+        )
+        let hasNotch = screen.safeAreaTop >= 20
+            && !screen.auxiliaryTopLeftArea.isEmpty
+            && !screen.auxiliaryTopRightArea.isEmpty
+            && notchWidth >= 40
+        let topStripHeight: CGFloat = hasNotch
+            ? screen.safeAreaTop + IslandGeometryResolver.physicalNotchClickExtension
+            : 36
+
+        if islandActivityCoordinator.isShowingModuleLibrary {
+            return max(316, topStripHeight + 260)
+        }
+
+        let hasSystem = islandModuleRegistry.isEnabled(.system)
+        let hasMiddle = islandModuleRegistry.isEnabled(.folders)
+            || islandModuleRegistry.isEnabled(.timer)
+        let hasShelf = islandModuleRegistry.isEnabled(.shelf)
+        let showsShelfDrawer = hasShelf && (
+            !shelfStore.items.isEmpty
+                || islandActivityCoordinator.isDraggingIntoIsland
+                || (!hasSystem && !hasMiddle)
+        )
+
+        var height: CGFloat = topStripHeight + 12
+        if hasSystem {
+            height += 8 + 36
+            if islandActivityCoordinator.isSystemDetailsExpanded {
+                height += IslandGeometryResolver.systemDetailsExtraHeight
+            }
+        }
+        if hasMiddle {
+            height += 8 + 190
+        }
+        if showsShelfDrawer {
+            height += 8 + IslandGeometryResolver.shelfDrawerExtraHeight
+        }
+        return height
+    }
+
     private func islandLayout(at point: CGPoint = NSEvent.mouseLocation)
         -> IslandGeometryResolver.Layout {
+        let geometry: IslandGeometryResolver.ScreenGeometry
         if let screen = IslandScreenCatalog.selectedScreen(
             for: settings.islandDisplayTarget,
             pointerPoint: point
         ) {
-            return IslandGeometryResolver.resolve(
-                screen: IslandScreenCatalog.geometry(for: screen)
+            geometry = IslandScreenCatalog.geometry(for: screen)
+        } else {
+            geometry = .init(
+                frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+                visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875),
+                safeAreaTop: 0,
+                auxiliaryTopLeftArea: .zero,
+                auxiliaryTopRightArea: .zero
             )
         }
-        return IslandGeometryResolver.resolve(screen: .init(
-            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875),
-            safeAreaTop: 0,
-            auxiliaryTopLeftArea: .zero,
-            auxiliaryTopRightArea: .zero
-        ))
+        return IslandGeometryResolver.resolve(
+            screen: geometry,
+            preferredExpandedHeight: preferredExpandedHeight(for: geometry)
+        )
     }
 
     func islandDragApproachedTop(at point: CGPoint) -> Bool {
@@ -307,9 +373,12 @@ final class IslandSurfaceController: NSObject {
               settings.islandShelfEnabled,
               settings.islandDragApproachEnabled else { return false }
         let layout = islandLayout(at: point)
-        guard layout.activationFrame.contains(point) else { return false }
+        let isInsideActivation = layout.activationFrame.contains(point)
+            || (islandActivityCoordinator.surfaceState.isExpanded && panel.frame.contains(point))
+        guard isInsideActivation else { return false }
         islandActivityCoordinator.currentLayout = layout
-        if !islandActivityCoordinator.surfaceState.isExpanded {
+        if !islandActivityCoordinator.surfaceState.isExpanded
+            || !islandActivityCoordinator.isDraggingIntoIsland {
             islandActivityCoordinator.beginDrag()
             return true
         }
@@ -408,7 +477,10 @@ final class IslandSurfaceController: NSObject {
         case .leftMouseDown:
             if !islandActivityCoordinator.surfaceState.isExpanded {
                 let layout = islandLayout(at: point)
-                guard interactiveCompactFrame(for: layout).contains(point) else { return }
+                let clickHit = layout.hasPhysicalNotch
+                    ? layout.physicalNotchHoverFrame.contains(point)
+                    : interactiveCompactFrame(for: layout).contains(point)
+                guard clickHit else { return }
                 islandActivityCoordinator.currentLayout = layout
                 islandActivityCoordinator.show(module: effectiveIslandOpenModule)
                 return
@@ -419,35 +491,46 @@ final class IslandSurfaceController: NSObject {
             collapseIsland(animated: true)
         case .mouseMoved:
             let layout = islandLayout(at: point)
-            if !islandActivityCoordinator.surfaceState.isExpanded {
+            let isExpanded = islandActivityCoordinator.surfaceState.isExpanded
+            if !isExpanded {
                 if islandActivityCoordinator.currentLayout?.compactFrame != layout.compactFrame {
                     scheduleIslandLayoutUpdate()
                 }
-                updateFloatingReveal(at: point, layout: layout)
+                // When hover-reveal is enabled, skip the intermediate small pill
+                // stage and expand directly into the full panel below.
+                if !settings.islandHoverRevealEnabled {
+                    updateFloatingReveal(at: point, layout: layout)
+                }
             }
-            let interactiveFrame = interactiveCompactFrame(for: layout)
-            islandActivityCoordinator.setPointerHovering(
-                !islandActivityCoordinator.surfaceState.isExpanded
-                    && interactiveFrame.contains(point)
+            let inHoverZone = layout.containsHoverActivationPoint(
+                point,
+                floatingPresentation: islandActivityCoordinator.floatingPresentation
             )
+            islandActivityCoordinator.setPointerHovering(!isExpanded && inHoverZone)
             guard settings.islandHoverRevealEnabled,
                   islandActivityCoordinator.canRevealOnHover,
-                  !islandActivityCoordinator.surfaceState.isExpanded else {
-                islandHoverTask?.cancel()
-                islandHoverTask = nil
-                return
-            }
-            guard islandActivityCoordinator.floatingPresentation == .capsule,
-                  interactiveFrame.insetBy(dx: -4, dy: -4).contains(point) else {
+                  !isExpanded,
+                  inHoverZone else {
                 islandHoverTask?.cancel()
                 islandHoverTask = nil
                 return
             }
             guard islandHoverTask == nil else { return }
             islandHoverTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(300))
+                try? await Task.sleep(for: Self.hoverRevealDelay)
                 guard let self, !Task.isCancelled else { return }
                 self.islandHoverTask = nil
+                let currentPoint = NSEvent.mouseLocation
+                let currentLayout = self.islandLayout(at: currentPoint)
+                guard self.settings.islandEnabled,
+                      self.settings.islandHoverRevealEnabled,
+                      self.islandActivityCoordinator.canRevealOnHover,
+                      !self.islandActivityCoordinator.surfaceState.isExpanded,
+                      currentLayout.containsHoverActivationPoint(
+                          currentPoint,
+                          floatingPresentation: self.islandActivityCoordinator.floatingPresentation
+                      ) else { return }
+                self.islandActivityCoordinator.currentLayout = currentLayout
                 self.islandActivityCoordinator.show(module: self.effectiveIslandOpenModule)
             }
         default:

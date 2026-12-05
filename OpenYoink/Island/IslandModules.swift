@@ -21,7 +21,6 @@ final class IslandModules {
         let systemStatusModuleStore = SystemStatusModuleStore(
             isSelectedAndExpanded: {
                 islandActivityCoordinator.surfaceState.isExpanded
-                    && islandActivityCoordinator.selectedModule == .system
             }
         )
         let favoriteFoldersStore = FavoriteFoldersStore(

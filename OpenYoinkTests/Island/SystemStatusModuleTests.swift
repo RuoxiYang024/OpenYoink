@@ -72,7 +72,7 @@ final class SystemStatusMetricTests: XCTestCase {
     }
 
     @MainActor
-    func testMemoryPressureEventOverridesUnavailableSample() async {
+    func testMemoryPressureEventUpdatesSnapshotSilentlyWithoutAlertBanner() async {
         let provider = FixedSystemProvider(snapshot: .unavailable())
         let store = SystemStatusModuleStore(
             provider: provider,
@@ -82,8 +82,31 @@ final class SystemStatusMetricTests: XCTestCase {
         await store.refresh()
         store.processMemoryPressureEvent(.critical)
         XCTAssertEqual(store.snapshot.memoryPressure, .critical)
-        XCTAssertEqual(store.alerts.first?.id, "system.memory-pressure")
+        XCTAssertEqual(store.snapshot.memorySeverity, .critical)
+        XCTAssertEqual(store.snapshot.highestSeverity, .critical)
+        XCTAssertTrue(store.alerts.isEmpty)
+        store.processMemoryPressureEvent(.warning)
+        XCTAssertEqual(store.snapshot.memorySeverity, .warning)
+        XCTAssertTrue(store.alerts.isEmpty)
         store.stop()
+    }
+
+    func testSnapshotDiskAndThermalSeverityLevels() {
+        var snapshot = SystemSnapshot.unavailable()
+        XCTAssertEqual(snapshot.highestSeverity, .normal)
+
+        snapshot.thermalStatus = .serious
+        XCTAssertEqual(snapshot.thermalSeverity, .warning)
+        XCTAssertEqual(snapshot.highestSeverity, .warning)
+
+        snapshot.thermalStatus = .nominal
+        snapshot.diskTotalBytes = 250_000_000_000
+        snapshot.diskAvailableBytes = 15_000_000_000
+        XCTAssertEqual(snapshot.diskSeverity, .warning)
+
+        snapshot.diskAvailableBytes = 8_000_000_000
+        XCTAssertEqual(snapshot.diskSeverity, .critical)
+        XCTAssertEqual(snapshot.highestSeverity, .critical)
     }
 
     func testApplicationCPURequiresSixtySecondsAndThenCoolsDown() {

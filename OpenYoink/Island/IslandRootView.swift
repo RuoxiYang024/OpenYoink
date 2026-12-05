@@ -19,7 +19,6 @@ struct IslandRootView: View {
     @State private var renderedSurfaceState: IslandSurfaceState = .compact
     @State private var activeSurfaceAnimation: UUID?
     @State private var requestedSurfaceTransitionID: UInt64 = 0
-    @State private var isShowingModuleLibrary = false
 
     var onPerformRecovery: ((RecoveryAction) -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -28,8 +27,10 @@ struct IslandRootView: View {
         ZStack(alignment: .top) {
             if renderedSurfaceState.isExpanded {
                 expandedContent
-                    .frame(width: coordinator.currentLayout?.expandedFrame.width,
-                           height: coordinator.currentLayout?.expandedFrame.height,
+                    .frame(minWidth: 0,
+                           maxWidth: coordinator.currentLayout?.expandedFrame.width,
+                           minHeight: 0,
+                           maxHeight: .infinity,
                            alignment: .top)
                     .transition(.asymmetric(
                         insertion: .modifier(
@@ -106,8 +107,7 @@ struct IslandRootView: View {
                 isActive: settings.islandEnabled
             )
             if !registry.isEnabled(coordinator.selectedModule),
-               let fallback = visibleModuleDescriptors.first?.id
-                    ?? registry.enabledDescriptors.first?.id {
+               let fallback = registry.enabledDescriptors.first?.id {
                 coordinator.selectedModule = fallback
             }
         }
@@ -169,6 +169,11 @@ struct IslandRootView: View {
             ?? IslandGeometryResolver.floatingCompactSize.width
     }
 
+    private var silentSystemSeverityColor: Color? {
+        guard registry.isEnabled(.system) else { return nil }
+        return systemStatusStore.snapshot.highestSeverity.indicatorColor
+    }
+
     /// Displays without a notch can shrink the idle pill into a dot or hide
     /// it entirely. The window controller sizes the panel.
     private var floatingAwareCompactContent: some View {
@@ -194,12 +199,17 @@ struct IslandRootView: View {
 
     private var floatingIdleDot: some View {
         let activity = coordinator.primaryActivity()
-        let ring = activityTint(activity)
+        let ring = activity != nil
+            ? activityTint(activity)
+            : (silentSystemSeverityColor ?? .white)
         let diameter = IslandGeometryResolver.floatingDotDiameter
         return Circle()
             .fill(Color.black.opacity(0.92))
             .overlay {
-                Circle().strokeBorder(ring.opacity(activity == nil ? 0.32 : 0.75), lineWidth: 1)
+                Circle().strokeBorder(
+                    ring.opacity(activity == nil && silentSystemSeverityColor == nil ? 0.32 : 0.78),
+                    lineWidth: 1
+                )
             }
             .frame(width: diameter, height: diameter)
             .padding(.top, (IslandGeometryResolver.floatingDotHitSize.height - diameter) / 2)
@@ -288,10 +298,18 @@ struct IslandRootView: View {
         let activity = coordinator.primaryActivity()
         Image(systemName: activity?.systemImage
               ?? defaultModuleDescriptor?.systemImage
-              ?? "sparkles")
+              ?? "tray.full")
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(activityTint(activity))
             .opacity(compactIsHighlighted || activity != nil ? 1 : 0.72)
+            .overlay(alignment: .topTrailing) {
+                if let tint = silentSystemSeverityColor {
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 5, height: 5)
+                        .offset(x: 3, y: -2)
+                }
+            }
             .accessibilityHidden(true)
     }
 
@@ -332,40 +350,43 @@ struct IslandRootView: View {
                         .lineLimit(1)
                 }
             }
-        } else {
-            if registry.isEnabled(.system),
-               let cpu = systemStatusStore.snapshot.cpuUsage,
-               let used = systemStatusStore.snapshot.memoryUsedBytes,
-               let total = systemStatusStore.snapshot.memoryTotalBytes,
-               total > 0 {
-                Text("CPU \(Int((cpu * 100).rounded()))% · MEM \(Int((Double(used) / Double(total) * 100).rounded()))%")
+        } else if registry.isEnabled(.system),
+                  let cpu = systemStatusStore.snapshot.cpuUsage,
+                  let used = systemStatusStore.snapshot.memoryUsedBytes,
+                  let total = systemStatusStore.snapshot.memoryTotalBytes,
+                  total > 0 {
+            let memPct = Int((Double(used) / Double(total) * 100).rounded())
+            HStack(spacing: 4) {
+                Text("CPU \(Int((cpu * 100).rounded()))% · MEM \(memPct)%")
                     .font(.caption2.monospacedDigit().weight(.semibold))
-            } else if registry.isEnabled(.folders),
-                      coordinator.selectedModule == .folders {
-                Text("Quick Access · \(favoriteFoldersStore.items.count)")
-                    .font(.caption2.weight(.semibold))
-            } else {
-                Text(String(localized: "OpenYoink Island"))
-                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(systemStatusStore.snapshot.memorySeverity.indicatorColor ?? .white)
+                if let tint = silentSystemSeverityColor {
+                    Circle().fill(tint).frame(width: 5, height: 5)
+                }
             }
+        } else if registry.isEnabled(.folders), !favoriteFoldersStore.items.isEmpty {
+            Text("Quick Access · \(favoriteFoldersStore.items.count)")
+                .font(.caption2.weight(.semibold))
+        } else {
+            Text(String(localized: "OpenYoink Island"))
+                .font(.caption.weight(.semibold))
         }
     }
 
     private var expandedContent: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             if hasPhysicalNotch {
-                physicalNotchModuleStrip
+                physicalNotchTopStrip
             } else {
-                floatingIslandToolbar
-                    .padding(.top, 12)
+                floatingTopStrip
+                    .padding(.top, 8)
                     .padding(.horizontal, 14)
             }
-            moduleContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(coordinator.selectedModule)
+            expandedBody
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.bottom, 12)
         }
         .contentShape(expandedSurfaceShape)
         .background {
@@ -404,6 +425,21 @@ struct IslandRootView: View {
         }
     }
 
+    @ViewBuilder
+    private var expandedBody: some View {
+        if coordinator.isShowingModuleLibrary {
+            IslandModuleLibraryView(
+                onOpenModule: { moduleID in
+                    coordinator.selectedModule = moduleID
+                    coordinator.isShowingModuleLibrary = false
+                },
+                onOpenSettings: openSettings
+            )
+        } else {
+            IslandDashboardView()
+        }
+    }
+
     private var hasPhysicalNotch: Bool {
         coordinator.currentLayout?.hasPhysicalNotch == true
     }
@@ -420,10 +456,7 @@ struct IslandRootView: View {
         IslandSurfaceShape(attachedToScreenTop: hasPhysicalNotch, cornerRadius: 26)
     }
 
-    private var physicalNotchModuleStrip: some View {
-        let slots = pinnedModuleSlots
-        let leadingSlots = Array(slots.prefix(2))
-        let trailingSlots = Array(slots.dropFirst(2))
+    private var physicalNotchTopStrip: some View {
         let notchWidth = coordinator.currentLayout?.cameraHousingWidth ?? 0
         let notchHeight = coordinator.currentLayout?.topInset ?? 32
         let stripHeight = notchHeight
@@ -431,41 +464,47 @@ struct IslandRootView: View {
 
         return ZStack(alignment: .top) {
             HStack(spacing: 0) {
-                HStack(spacing: 2) {
-                    settingsButton(size: 26)
-
-                    ForEach(leadingSlots.indices, id: \.self) { index in
-                        if let descriptor = leadingSlots[index] {
-                            physicalNotchModuleButton(descriptor)
-                        } else {
-                            emptyModuleSlot(size: 24)
-                        }
+                HStack(spacing: 6) {
+                    settingsButton(size: 24)
+                    if case .running = timerStore.state {
+                        Text(timerStore.formattedRemaining)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.72))
                     }
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Color.clear
                     .frame(width: notchWidth)
                     .allowsHitTesting(false)
 
-                HStack(spacing: 2) {
-                    ForEach(trailingSlots.indices, id: \.self) { index in
-                        if let descriptor = trailingSlots[index] {
-                            physicalNotchModuleButton(descriptor)
-                        } else {
-                            emptyModuleSlot(size: 24)
+                HStack(spacing: 6) {
+                    Spacer(minLength: 0)
+                    if registry.isEnabled(.shelf), !shelfStore.items.isEmpty {
+                        HStack(spacing: 3) {
+                            Image(systemName: "tray.full.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text("\(shelfStore.items.count)")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
                         }
+                        .foregroundStyle(.white.opacity(0.68))
+                        .padding(.horizontal, 6)
+                        .frame(height: 20)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
                     }
+                    pinButton(size: 24)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 6)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .frame(height: notchHeight)
             .padding(.horizontal, 8)
 
-            // The hardware camera housing itself cannot receive mouse events.
-            // Give its small visible chin an explicit, top-most collapse target
-            // instead of relying on a background button underneath the module
-            // tabs. This also prevents the adjacent media tab from stealing a
-            // click intended for the center of the Island.
+            // Explicit top-most collapse chin below the physical camera housing.
             Button {
                 coordinator.collapse()
             } label: {
@@ -496,73 +535,90 @@ struct IslandRootView: View {
         .frame(height: stripHeight)
     }
 
-    private func physicalNotchModuleButton(
-        _ descriptor: IslandModuleDescriptor
-    ) -> some View {
-        let isSelected = coordinator.selectedModule == descriptor.id
-        let isEnabled = registry.isEnabled(descriptor.id)
-        return Button {
-            isShowingModuleLibrary = false
-            coordinator.selectedModule = descriptor.id
-        } label: {
-            Image(systemName: descriptor.systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.accentColor : Color.white.opacity(0.72))
-                .frame(width: 24, height: 24)
-                .background {
-                    Circle().fill(isSelected ? Color.white.opacity(0.10) : Color.clear)
-                }
-                .opacity(isEnabled || isSelected ? 1 : 0.46)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(descriptor.title))
-        .help(Text(descriptor.title))
-        .modifier(IslandSelectedAccessibilityModifier(selected: isSelected))
-    }
+    private var floatingTopStrip: some View {
+        HStack(spacing: 8) {
+            settingsButton(size: 24)
 
-    private var floatingIslandToolbar: some View {
-        HStack(spacing: 10) {
-            settingsButton(size: 30)
-            moduleNavigation
+            HStack(spacing: 5) {
+                Text("OpenYoink")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.76))
+                if let tint = silentSystemSeverityColor {
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 5, height: 5)
+                }
+            }
+
             Spacer(minLength: 4)
 
-            Button {
-                coordinator.setPinned(coordinator.surfaceState != .pinned)
-            } label: {
-                Image(systemName: coordinator.surfaceState == .pinned
-                      ? "pin.fill" : "pin")
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(0.07)))
+            if registry.isEnabled(.shelf), !shelfStore.items.isEmpty {
+                HStack(spacing: 3) {
+                    Image(systemName: "tray.full.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text("\(shelfStore.items.count)")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(.white.opacity(0.68))
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(pinLabel))
-            .help(Text(pinLabel))
+
+            pinButton(size: 24)
 
             Button {
                 coordinator.collapse()
             } label: {
                 Image(systemName: "chevron.up")
-                    .frame(width: 30, height: 30)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.76))
+                    .frame(width: 24, height: 24)
                     .background(Circle().fill(Color.white.opacity(0.07)))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Collapse Island"))
             .help(Text("Collapse Island"))
         }
-        .frame(height: 38)
+        .frame(height: 28)
+    }
+
+    private func pinButton(size: CGFloat) -> some View {
+        let isPinned = coordinator.surfaceState == .pinned
+        return Button {
+            coordinator.setPinned(!isPinned)
+        } label: {
+            Image(systemName: isPinned ? "pin.fill" : "pin")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(isPinned ? Color.accentColor : Color.white.opacity(0.72))
+                .frame(width: size, height: size)
+                .background(Circle().fill(isPinned
+                                          ? Color.accentColor.opacity(0.18)
+                                          : Color.white.opacity(0.07)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(pinLabel))
+        .help(Text(pinLabel))
     }
 
     private func settingsButton(size: CGFloat) -> some View {
-        Button {
-            isShowingModuleLibrary.toggle()
+        let isActive = coordinator.isShowingModuleLibrary
+        return Button {
+            coordinator.isShowingModuleLibrary.toggle()
         } label: {
-            Image(systemName: "gearshape")
-                .font(.system(size: size == 30 ? 13 : 11, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(isSettingsControlHovering ? 1 : 0.72))
+            Image(systemName: isActive ? "xmark" : "gearshape")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isActive
+                                 ? Color.accentColor
+                                 : Color.white.opacity(isSettingsControlHovering ? 1 : 0.72))
                 .frame(width: size, height: size)
                 .background {
-                    Circle().fill(Color.white.opacity(isSettingsControlHovering ? 0.14 : 0.07))
+                    Circle().fill(isActive
+                                  ? Color.accentColor.opacity(0.18)
+                                  : Color.white.opacity(isSettingsControlHovering ? 0.14 : 0.07))
                 }
                 .contentShape(Circle())
         }
@@ -592,97 +648,6 @@ struct IslandRootView: View {
         coordinator.surfaceState == .pinned
             ? String(localized: "Unpin Island")
             : String(localized: "Pin Island")
-    }
-
-    private var moduleNavigation: some View {
-        HStack(spacing: 3) {
-            ForEach(pinnedModuleSlots.indices, id: \.self) { index in
-                if let descriptor = pinnedModuleSlots[index] {
-                    floatingModuleButton(descriptor)
-                } else {
-                    emptyModuleSlot(size: 30)
-                }
-            }
-        }
-        .padding(4)
-        .background {
-            Capsule()
-                .fill(Color.black.opacity(0.34))
-                .overlay {
-                    Capsule().strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
-                }
-        }
-    }
-
-    /// The five saved positions are the only normal compact navigation slots.
-    /// Enabled but unpinned modules remain available from the module library.
-    private var visibleModuleDescriptors: [IslandModuleDescriptor] {
-        settings.islandModuleConfiguration.pinnedModuleIDs.compactMap {
-            registry.descriptor(for: $0)
-        }
-    }
-
-    private var pinnedModuleSlots: [IslandModuleDescriptor?] {
-        let descriptors = visibleModuleDescriptors.map(Optional.some)
-        let slotCount = min(IslandModuleConfiguration.maximumPinnedModules,
-                            registry.descriptors.count)
-        return descriptors + Array(
-            repeating: nil,
-            count: max(0, slotCount - descriptors.count)
-        )
-    }
-
-    private func floatingModuleButton(
-        _ descriptor: IslandModuleDescriptor
-    ) -> some View {
-        let isSelected = coordinator.selectedModule == descriptor.id
-        let isEnabled = registry.isEnabled(descriptor.id)
-        return Button {
-            isShowingModuleLibrary = false
-            coordinator.selectedModule = descriptor.id
-        } label: {
-            Image(systemName: descriptor.systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.accentColor : Color.white.opacity(0.7))
-                .frame(width: 30, height: 30)
-                .background {
-                    Circle().fill(isSelected ? Color.accentColor.opacity(0.16) : Color.clear)
-                }
-                .contentShape(Circle())
-                .opacity(isEnabled || isSelected ? 1 : 0.46)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(descriptor.title))
-        .help(Text(descriptor.title))
-        .modifier(IslandSelectedAccessibilityModifier(selected: isSelected))
-    }
-
-    private func emptyModuleSlot(size: CGFloat) -> some View {
-        IslandEmptyModuleSlot(size: size) { moduleID in
-            coordinator.selectedModule = moduleID
-            isShowingModuleLibrary = false
-        }
-    }
-
-    private var moduleContent: some View {
-        Group {
-            if isShowingModuleLibrary {
-                IslandModuleLibraryView(
-                    onOpenModule: { moduleID in
-                        coordinator.selectedModule = moduleID
-                        isShowingModuleLibrary = false
-                    },
-                    onOpenSettings: openSettings
-                )
-            } else {
-                moduleContainer.contentView(
-                    for: coordinator.selectedModule,
-                    context: IslandModuleViewContext(
-                        onPerformRecovery: onPerformRecovery
-                    )
-                )
-            }
-        }
     }
 
     private var compactAccessibilityLabel: String {
@@ -718,5 +683,4 @@ struct IslandRootView: View {
         default: return .white
         }
     }
-
 }

@@ -134,10 +134,10 @@ final class ShelfKeyboardRouter {
 
     private func handleEscape(isIsland: Bool, module: IslandModuleID) {
         let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if isIsland, module == .folders {
-            collapseIsland(animated)
-        } else if quickLookCoordinator.isPreviewing {
+        if quickLookCoordinator.isPreviewing {
             quickLookCoordinator.dismiss()
+        } else if isIsland, module == .folders {
+            collapseIsland(animated)
         } else if interaction.isSelecting {
             interaction.isSelecting = false
             store.clearSelection()

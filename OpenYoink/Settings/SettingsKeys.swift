@@ -51,7 +51,7 @@ enum SettingsKeys {
             islandShelfEnabled: true,
             preferredShelfSurface: SettingsStore.PreferredShelfSurface.island.rawValue,
             islandHoverRevealEnabled: true,
-            islandDragApproachEnabled: false,
+            islandDragApproachEnabled: true,
             islandTimerEnabled: true,
             islandFloatingIdleStyle: IslandFloatingIdleStyle.dot.rawValue,
             shelfWidth: 320.0,

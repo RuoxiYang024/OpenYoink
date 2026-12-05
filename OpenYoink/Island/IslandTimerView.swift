@@ -446,3 +446,335 @@ struct IslandTimerView: View {
         .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
     }
 }
+
+/// Compact vertical Timer card embedded in the unified Island dashboard.
+struct IslandCompactTimerCard: View {
+    var onShowHistory: () -> Void
+
+    @Environment(IslandTimerStore.self) private var timerStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var customMinutes = 25
+
+    var body: some View {
+        VStack(spacing: 5) {
+            header
+
+            if timerStore.state == .idle {
+                modeSelector
+                countdownDisplay(fontSize: 26)
+                goalField
+                presetRow
+                setupRow
+            } else {
+                Spacer(minLength: 2)
+                activeStatusBadge
+                countdownDisplay(fontSize: 32)
+                Text(statusDetail)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(IslandVisualStyle.tertiaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                runningControls
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(0.04))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(
+                            timerStore.state == .idle
+                                ? IslandVisualStyle.hairline
+                                : timerTint.opacity(0.32),
+                            lineWidth: 0.75
+                        )
+                }
+        }
+        .onAppear { customMinutes = timerStore.mode.defaultMinutes }
+        .onChange(of: timerStore.mode) { _, mode in customMinutes = mode.defaultMinutes }
+    }
+
+    private var header: some View {
+        HStack(spacing: 5) {
+            Image(systemName: timerStore.mode.systemImage)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(timerTint)
+            Text("Timer")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+            Spacer(minLength: 4)
+            Button(action: onShowHistory) {
+                Image(systemName: "chart.dots.scatter")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.68))
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(Color.white.opacity(0.08)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+            .accessibilityLabel(Text("Focus history"))
+            .help(Text("Focus history"))
+        }
+        .frame(height: 20)
+    }
+
+    private var modeSelector: some View {
+        HStack(spacing: 4) {
+            ForEach(IslandTimerStore.Mode.allCases, id: \.self) { mode in
+                let isSelected = timerStore.mode == mode
+                let tint = Self.modeTint(mode)
+                Button {
+                    timerStore.selectMode(mode)
+                } label: {
+                    Text(mode.title)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.70)
+                        .foregroundStyle(isSelected ? Color.white : IslandVisualStyle.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 21)
+                        .background {
+                            Capsule()
+                                .fill(isSelected ? tint.opacity(0.24) : IslandVisualStyle.controlFill)
+                                .overlay {
+                                    Capsule().strokeBorder(
+                                        isSelected ? tint.opacity(0.60) : IslandVisualStyle.hairline,
+                                        lineWidth: 0.75
+                                    )
+                                }
+                        }
+                }
+                .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+                .modifier(IslandSelectedAccessibilityModifier(selected: isSelected))
+            }
+        }
+    }
+
+    private func countdownDisplay(fontSize: CGFloat) -> some View {
+        VStack(spacing: 4) {
+            Text(displayText)
+                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .foregroundStyle(IslandVisualStyle.primaryText)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+            IslandProgressTrack(
+                progress: timerStore.state == .idle ? 1 : timerStore.remainingFraction,
+                tint: timerTint
+            )
+            .frame(height: 3)
+        }
+        .padding(.vertical, 1)
+    }
+
+    @ViewBuilder
+    private var goalField: some View {
+        if timerStore.mode == .focus {
+            HStack(spacing: 5) {
+                Image(systemName: "scope")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(timerTint)
+                TextField(String(localized: "What will you focus on?"), text: goalBinding)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(IslandVisualStyle.primaryText)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
+            .overlay {
+                Capsule().strokeBorder(timerTint.opacity(0.18), lineWidth: 0.75)
+            }
+        } else {
+            Text(timerStore.mode == .shortBreak
+                 ? String(localized: "Take a breath")
+                 : String(localized: "Step away and recharge"))
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(timerTint.opacity(0.9))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+                .background(Capsule().fill(timerTint.opacity(0.08)))
+        }
+    }
+
+    private var presetRow: some View {
+        HStack(spacing: 4) {
+            ForEach(modePresets, id: \.self) { minutes in
+                let isSelected = customMinutes == minutes
+                Button {
+                    if reduceMotion {
+                        customMinutes = minutes
+                    } else {
+                        withAnimation(.snappy(duration: 0.2)) { customMinutes = minutes }
+                    }
+                } label: {
+                    Text("\(minutes)m")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? Color.white : IslandVisualStyle.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 20)
+                        .background {
+                            Capsule()
+                                .fill(isSelected ? timerTint.opacity(0.52) : IslandVisualStyle.controlFill)
+                                .overlay {
+                                    Capsule().strokeBorder(
+                                        isSelected ? Color.white.opacity(0.22) : IslandVisualStyle.hairline,
+                                        lineWidth: 0.75
+                                    )
+                                }
+                        }
+                }
+                .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel(Text("\(minutes) minutes"))
+                .modifier(IslandSelectedAccessibilityModifier(selected: isSelected))
+            }
+        }
+    }
+
+    private var setupRow: some View {
+        HStack(spacing: 5) {
+            HStack(spacing: 0) {
+                stepButton("minus") { customMinutes = max(1, customMinutes - 1) }
+                Text("\(customMinutes)m")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(IslandVisualStyle.primaryText)
+                    .frame(minWidth: 28)
+                stepButton("plus") { customMinutes = min(180, customMinutes + 1) }
+            }
+            .padding(.horizontal, 2)
+            .frame(height: 27)
+            .background(Capsule().fill(IslandVisualStyle.controlFill))
+
+            Button {
+                timerStore.start(minutes: Double(customMinutes))
+            } label: {
+                Label("Start", systemImage: "play.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.black.opacity(0.88))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 27)
+                    .background(Capsule().fill(Color.white))
+            }
+            .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+        }
+    }
+
+    private var activeStatusBadge: some View {
+        let title: String = switch timerStore.state {
+        case .idle, .running: timerStore.mode.title
+        case .paused: String(localized: "Paused")
+        case .finished: String(localized: "Time's up")
+        }
+        return Text(title)
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(timerTint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(timerTint.opacity(0.14)))
+    }
+
+    private var runningControls: some View {
+        HStack(spacing: 6) {
+            Group {
+                switch timerStore.state {
+                case .running:
+                    primaryButton("Pause", systemImage: "pause.fill") { timerStore.pause() }
+                case .paused:
+                    primaryButton("Resume", systemImage: "play.fill") { timerStore.resume() }
+                case .finished:
+                    primaryButton("Done", systemImage: "checkmark") { timerStore.acknowledgeFinished() }
+                case .idle:
+                    EmptyView()
+                }
+            }
+            Button(role: .destructive) { timerStore.reset() } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color.red.opacity(0.9))
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(IslandVisualStyle.controlFill))
+            }
+            .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+            .accessibilityLabel(Text("Reset"))
+            .help(Text("Reset"))
+        }
+    }
+
+    private func primaryButton(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .background(Capsule().fill(timerTint))
+        }
+        .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(IslandVisualStyle.secondaryText)
+                .frame(width: 22, height: 24)
+                .contentShape(Circle())
+        }
+        .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
+    }
+
+    private var displayText: String {
+        timerStore.state == .idle
+            ? String(format: "%02d:00", customMinutes)
+            : timerStore.formattedRemaining
+    }
+
+    private var statusDetail: String {
+        let trimmedGoal = timerStore.goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch timerStore.state {
+        case .idle: return String(localized: "Ready to flow")
+        case .running where timerStore.mode == .focus && !trimmedGoal.isEmpty: return trimmedGoal
+        case .running: return String(localized: "Countdown is running")
+        case .paused: return String(localized: "Continue whenever you're ready")
+        case .finished: return String(localized: "Your timer is complete")
+        }
+    }
+
+    private var timerTint: Color {
+        switch timerStore.state {
+        case .idle, .running, .paused: Self.modeTint(timerStore.mode)
+        case .finished: .green
+        }
+    }
+
+    private var modePresets: [Int] {
+        switch timerStore.mode {
+        case .focus: [15, 25, 45]
+        case .shortBreak: [5, 10, 15]
+        case .longBreak: [15, 20, 30]
+        }
+    }
+
+    private var goalBinding: Binding<String> {
+        Binding(get: { timerStore.goal }, set: { timerStore.setGoal($0) })
+    }
+
+    private static func modeTint(_ mode: IslandTimerStore.Mode) -> Color {
+        switch mode {
+        case .focus: Color(red: 0.22, green: 0.86, blue: 0.48)
+        case .shortBreak: Color(red: 0.26, green: 0.67, blue: 1.0)
+        case .longBreak: Color(red: 0.66, green: 0.43, blue: 0.98)
+        }
+    }
+}

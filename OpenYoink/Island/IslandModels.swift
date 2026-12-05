@@ -17,6 +17,11 @@ extension IslandModuleID {
     ]
 }
 
+enum IslandFocusZone: Equatable, Sendable {
+    case shelf
+    case folders
+}
+
 enum IslandSurfaceState: Equatable, Sendable {
     case hidden
     case compact
@@ -105,6 +110,28 @@ final class IslandActivityCoordinator {
             onStateDidChange?()
         }
     }
+    var focusedZone: IslandFocusZone = .shelf
+    var isSystemDetailsExpanded = false {
+        didSet {
+            guard oldValue != isSystemDetailsExpanded else { return }
+            onStateDidChange?()
+        }
+    }
+    var isShowingModuleLibrary = false {
+        didSet {
+            guard oldValue != isShowingModuleLibrary else { return }
+            onStateDidChange?()
+        }
+    }
+    var isPanelExternalDragActive = false {
+        didSet {
+            guard oldValue != isPanelExternalDragActive else { return }
+            onStateDidChange?()
+        }
+    }
+    var isDraggingIntoIsland: Bool {
+        activities["drag"] != nil || isPanelExternalDragActive
+    }
     private(set) var activities: [String: IslandActivity] = [:]
     private var stateBeforeDrag: IslandSurfaceState?
     private var moduleBeforeDrag: IslandModuleID?
@@ -137,6 +164,10 @@ final class IslandActivityCoordinator {
     func completeSurfaceTransition(_ transitionID: UInt64) {
         guard transitionID == surfaceTransitionID, isSurfaceTransitionPending else { return }
         isSurfaceTransitionPending = false
+        if !surfaceState.isExpanded {
+            isShowingModuleLibrary = false
+            isSystemDetailsExpanded = false
+        }
         onSurfaceAnimationCompleted?()
     }
 

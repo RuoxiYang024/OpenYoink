@@ -61,7 +61,10 @@ extension ShelfWindowController {
                         self?.hideShelf(animated: true)
                     }
                 })
-                .environment(\.shelfFocusAction, { [weak panel] in
+                .environment(\.shelfFocusAction, { [weak self, weak panel] in
+                    if presentationStyle == .island {
+                        self?.islandActivityCoordinator.focusedZone = .shelf
+                    }
                     guard let panel else { return }
                     panel.makeKey()
                     if let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
@@ -78,17 +81,22 @@ extension ShelfWindowController {
                 isActive: { [weak self] in
                     guard let self else { return false }
                     return self.islandActivityCoordinator.surfaceState.isExpanded
-                        && self.islandActivityCoordinator.selectedModule == .folders
+                        && !self.islandActivityCoordinator.isShowingModuleLibrary
+                        && self.islandModules.islandModuleRegistry.isEnabled(.folders)
                 },
                 canHandle: { [weak self] context in
-                    guard let self, self.islandActivityCoordinator.selectedModule == .folders else { return false }
+                    guard let self else { return false }
                     return self.favoriteFolderDropCoordinator.update(context)
                 },
                 perform: { [weak self] context in
-                    guard let self, self.islandActivityCoordinator.selectedModule == .folders else { return false }
+                    guard let self else { return false }
                     return self.favoriteFolderDropCoordinator.perform(context)
                 },
-                reset: { [weak self] in self?.favoriteFolderDropCoordinator.resetTarget() }
+                reset: { [weak self] in self?.favoriteFolderDropCoordinator.resetTarget() },
+                fallsThroughWhenUnhandled: { [weak self] in
+                    guard let self else { return false }
+                    return self.islandModules.islandModuleRegistry.isEnabled(.shelf)
+                }
             )
             : nil
         panel.contentView = DragContainerView(
@@ -105,6 +113,10 @@ extension ShelfWindowController {
                 guard presentationStyle == .classic else { return }
                 self?.onClassicDestinationEnded?(sequenceNumber, accepted)
             },
+            onExternalDragHoverChanged: { [weak self] active in
+                guard presentationStyle == .island else { return }
+                self?.islandActivityCoordinator.isPanelExternalDragActive = active
+            },
             contentViewController: hostingController
         )
         panel.contentView?.wantsLayer = true
@@ -112,8 +124,11 @@ extension ShelfWindowController {
 
         panel.onKeyDown = { [weak self] event in
             guard let self else { return false }
+            let targetModule: IslandModuleID = presentationStyle == .island
+                ? (islandActivityCoordinator.focusedZone == .folders ? .folders : .shelf)
+                : islandActivityCoordinator.selectedModule
             return keyboardRouter.handle(event, in: panel, isIsland: presentationStyle == .island,
-                                         module: islandActivityCoordinator.selectedModule)
+                                         module: targetModule)
         }
         return panel
     }

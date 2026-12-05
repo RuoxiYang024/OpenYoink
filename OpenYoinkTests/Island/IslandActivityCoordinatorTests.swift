@@ -196,6 +196,38 @@ final class IslandActivityCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isSurfaceTransitionPending)
     }
 
+    func testDashboardExpansionFlagsNotifyAndResetAfterCollapseAnimation() {
+        let coordinator = IslandActivityCoordinator()
+        coordinator.show()
+        coordinator.completeSurfaceTransition(coordinator.surfaceTransitionID)
+
+        var notifications = 0
+        coordinator.onStateDidChange = { notifications += 1 }
+
+        coordinator.isSystemDetailsExpanded = true
+        XCTAssertEqual(notifications, 1)
+        coordinator.isSystemDetailsExpanded = true
+        XCTAssertEqual(notifications, 1)
+
+        coordinator.isPanelExternalDragActive = true
+        XCTAssertTrue(coordinator.isDraggingIntoIsland)
+        XCTAssertEqual(notifications, 2)
+        coordinator.isPanelExternalDragActive = false
+        XCTAssertFalse(coordinator.isDraggingIntoIsland)
+
+        coordinator.beginDrag()
+        XCTAssertTrue(coordinator.isDraggingIntoIsland)
+        coordinator.endDrag(imported: true)
+        XCTAssertFalse(coordinator.isDraggingIntoIsland)
+
+        coordinator.isShowingModuleLibrary = true
+        coordinator.collapse()
+        XCTAssertTrue(coordinator.isSystemDetailsExpanded)
+        coordinator.completeSurfaceTransition(coordinator.surfaceTransitionID)
+        XCTAssertFalse(coordinator.isSystemDetailsExpanded)
+        XCTAssertFalse(coordinator.isShowingModuleLibrary)
+    }
+
     private func activity(id: String, module: IslandModuleID,
                           priority: IslandActivityPriority, title: String? = nil) -> IslandActivity {
         .init(id: id, moduleID: module, priority: priority,

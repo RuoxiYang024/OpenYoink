@@ -70,12 +70,13 @@ jobs:
           mkdir -p dist/stage
           cp -R "$APP" dist/stage/OpenYoink.app
           ln -s /Applications dist/stage/Applications
-          DMG="dist/OpenYoink-slim-${VERSION}-arm64.dmg"
+          DMG_NAME="OpenYoink-slim-${VERSION}-arm64.dmg"
+          DMG="dist/${DMG_NAME}"
           hdiutil create -srcfolder dist/stage -volname "OpenYoink" -fs HFS+ \
             -format UDZO -imagekey zlib-level=9 -ov "$DMG"
           rm -rf dist/stage
           ls -lh "$DMG"
-          shasum -a 256 "$DMG" | tee "${DMG}.sha256"
+          (cd dist && shasum -a 256 "$DMG_NAME" | tee "${DMG_NAME}.sha256")
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4

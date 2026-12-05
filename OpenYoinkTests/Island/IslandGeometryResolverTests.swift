@@ -177,6 +177,53 @@ final class IslandGeometryResolverTests: XCTestCase {
                                  after.visibleFrame.height * 0.6)
     }
 
+    func testDynamicExpandedHeightKeepsTopAnchorFixedAndWidensTo500() {
+        let screen = IslandGeometryResolver.ScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 944),
+            safeAreaTop: 38,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 944, width: 645, height: 38),
+            auxiliaryTopRightArea: CGRect(x: 867, y: 944, width: 645, height: 38)
+        )
+        let empty = IslandGeometryResolver.resolve(screen: screen, preferredExpandedHeight: 292)
+        let withShelf = IslandGeometryResolver.resolve(
+            screen: screen,
+            preferredExpandedHeight: 292 + IslandGeometryResolver.shelfDrawerExtraHeight
+        )
+        XCTAssertEqual(empty.expandedFrame.width, 500)
+        XCTAssertEqual(withShelf.expandedFrame.width, 500)
+        XCTAssertLessThan(empty.expandedFrame.height, withShelf.expandedFrame.height)
+        XCTAssertEqual(empty.expandedFrame.maxY, withShelf.expandedFrame.maxY)
+        XCTAssertEqual(withShelf.expandedFrame.maxY, screen.frame.maxY)
+    }
+
+    func testHoverActivationIncludesTopEdgePinnedPointer() {
+        let notchScreen = IslandGeometryResolver.ScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 944),
+            safeAreaTop: 38,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 944, width: 645, height: 38),
+            auxiliaryTopRightArea: CGRect(x: 867, y: 944, width: 645, height: 38)
+        )
+        let notchLayout = IslandGeometryResolver.resolve(screen: notchScreen)
+        XCTAssertTrue(notchLayout.containsHoverActivationPoint(
+            CGPoint(x: 756, y: 982), floatingPresentation: .capsule
+        ))
+        XCTAssertTrue(notchLayout.activationFrame.contains(CGPoint(x: 756, y: 982)))
+
+        let externalScreen = geometry(x: 0, width: 1920, height: 1080)
+        let externalLayout = IslandGeometryResolver.resolve(screen: externalScreen)
+        XCTAssertTrue(externalLayout.containsHoverActivationPoint(
+            CGPoint(x: 960, y: 1080), floatingPresentation: .hidden
+        ))
+        XCTAssertTrue(externalLayout.containsHoverActivationPoint(
+            externalLayout.floatingDotFrame.center, floatingPresentation: .dot
+        ))
+        XCTAssertFalse(externalLayout.containsHoverActivationPoint(
+            CGPoint(x: 100, y: 1080), floatingPresentation: .hidden
+        ))
+    }
+
     private func geometry(x: CGFloat, width: CGFloat,
                           height: CGFloat) -> IslandGeometryResolver.ScreenGeometry {
         .init(frame: CGRect(x: x, y: 0, width: width, height: height),
