@@ -38,35 +38,6 @@ struct FavoriteFoldersModuleView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            HStack(spacing: 6) {
-                Image(systemName: "plus.rectangle.on.folder")
-                    .font(.system(size: isCompact ? 11 : 12, weight: .medium))
-                Text(isCompact
-                     ? String(localized: "Drop to pin file or folder")
-                     : String(localized: "Drop a file or folder here to add a favorite"))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                Spacer(minLength: 0)
-            }
-            .font(isCompact ? .system(size: 11, weight: .medium) : .caption)
-            .foregroundStyle(copyCoordinator.target == .addFavorite
-                             ? Color.white
-                             : IslandVisualStyle.secondaryText)
-            .padding(.horizontal, isCompact ? 10 : 8)
-            .frame(height: isCompact ? 30 : nil)
-            .padding(.vertical, isCompact ? 0 : 8)
-            .background(copyCoordinator.target == .addFavorite
-                        ? IslandVisualStyle.selectedFill
-                        : IslandVisualStyle.cardFill,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay {
-                if copyCoordinator.target == .addFavorite {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 1)
-                }
-            }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.addFrame = $0 }
-
             if copyCoordinator.isCopying {
                 HStack(spacing: 6) {
                     ProgressView(value: Double(copyCoordinator.completed), total: Double(max(1, copyCoordinator.total)))
@@ -131,6 +102,7 @@ struct FavoriteFoldersModuleView: View {
                 }
                 .scrollIndicators(.automatic)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.viewport = $0 }
+                .onDisappear { copyCoordinator.viewport = .zero }
             }
         }
         .padding(isCompact ? 14 : 2)
@@ -138,19 +110,28 @@ struct FavoriteFoldersModuleView: View {
         .background {
             if isCompact {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(0.042))
+                    .fill(
+                        copyCoordinator.target == .addFavorite
+                            ? Color.accentColor.opacity(0.11)
+                            : Color.white.opacity(0.042)
+                    )
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
-                                copyCoordinator.target != nil
-                                    ? Color.accentColor.opacity(0.55)
-                                    : IslandVisualStyle.hairline,
-                                lineWidth: copyCoordinator.target != nil ? 1.2 : 0.75
+                                copyCoordinator.target == .addFavorite
+                                    ? Color.accentColor.opacity(0.85)
+                                    : copyCoordinator.target != nil
+                                        ? Color.accentColor.opacity(0.40)
+                                        : IslandVisualStyle.hairline,
+                                lineWidth: copyCoordinator.target == .addFavorite
+                                    ? 1.75
+                                    : (copyCoordinator.target != nil ? 1 : 0.75)
                             )
                     }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: isCompact ? 12 : 8, style: .continuous))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.addFrame = $0 }
         .onDisappear {
             copyCoordinator.tileFrames.removeAll()
             copyCoordinator.viewport = .zero
@@ -158,7 +139,7 @@ struct FavoriteFoldersModuleView: View {
             copyCoordinator.resetTarget()
         }
         .overlay {
-            if !isCompact && dropTargetState.isTargeted {
+            if !isCompact && (copyCoordinator.target == .addFavorite || dropTargetState.isTargeted) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .background {
@@ -325,6 +306,7 @@ private struct FavoriteFolderTile: View {
     @Environment(FavoriteFoldersStore.self) private var store
     @Environment(FavoriteFolderDropCoordinator.self) private var copyCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.shelfHideAction) private var shelfHideAction
 
     @State private var isHovering = false
     @State private var activePanel: NSOpenPanel?
@@ -400,7 +382,9 @@ private struct FavoriteFolderTile: View {
                 switch result {
                 case .first:
                     store.select(item.id)
-                    _ = store.open(item.id)
+                    if store.open(item.id) {
+                        shelfHideAction?()
+                    }
                 case .second:
                     store.select(item.id)
                 }
@@ -428,7 +412,9 @@ private struct FavoriteFolderTile: View {
     private var contextMenu: some View {
         Button("Open") {
             store.select(item.id)
-            _ = store.open(item.id)
+            if store.open(item.id) {
+                shelfHideAction?()
+            }
         }
 
         Menu("Open With") {
@@ -436,7 +422,9 @@ private struct FavoriteFolderTile: View {
             let defaultApplication = store.defaultApplicationURL(for: item.id)
             ForEach(applications, id: \.self) { applicationURL in
                 Button {
-                    _ = store.open(item.id, with: applicationURL)
+                    if store.open(item.id, with: applicationURL) {
+                        shelfHideAction?()
+                    }
                 } label: {
                     Text(applicationName(
                         applicationURL,
@@ -485,7 +473,9 @@ private struct FavoriteFolderTile: View {
             Task { @MainActor in
                 activePanel = nil
                 guard response == .OK, let applicationURL = panel.url else { return }
-                _ = store.open(item.id, with: applicationURL)
+                if store.open(item.id, with: applicationURL) {
+                    shelfHideAction?()
+                }
             }
         }
     }

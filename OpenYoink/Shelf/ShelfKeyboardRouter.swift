@@ -162,7 +162,10 @@ final class ShelfKeyboardRouter {
         case 124: return favoriteFoldersStore.selectRelative(delta: 1)
         case 125: return favoriteFoldersStore.selectRelative(delta: 2)
         case 126: return favoriteFoldersStore.selectRelative(delta: -2)
-        case 36, 76: return favoriteFoldersStore.openSelected()
+        case 36, 76:
+            guard favoriteFoldersStore.openSelected() else { return false }
+            collapseIsland(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            return true
         case 51, 117: return favoriteFoldersStore.removeSelected()
         default:
             return false

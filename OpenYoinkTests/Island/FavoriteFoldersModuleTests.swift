@@ -57,11 +57,15 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         store.start()
 
         let first = store.addFolders([folder, file, missing])
+        XCTAssertTrue(store.noticeIsError)
+        let pureAdd = try makeTemporaryDirectory()
+        _ = store.addFolders([pureAdd])
+        XCTAssertNil(store.noticeMessage)
         let second = store.addFolders([folder, file])
 
         XCTAssertEqual(first, .init(added: 2, duplicates: 0, rejected: 1))
         XCTAssertEqual(second, .init(added: 0, duplicates: 2, rejected: 0))
-        XCTAssertEqual(store.items.count, 2)
+        XCTAssertEqual(store.items.count, 3)
         XCTAssertTrue(store.items[0].isDirectory)
         XCTAssertFalse(store.items[1].isDirectory)
         XCTAssertTrue(store.isCopyDestination(store.items[0].id))
@@ -202,6 +206,51 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         store.stop()
         store.stop()
         XCTAssertFalse(store.isRunning)
+    }
+
+    func testDropLocatorPrefersFolderTileAndUsesFullCardForAddingFavorites() {
+        let folderID = UUID()
+        let cardFrame = CGRect(x: 14, y: 66, width: 292, height: 244)
+        let viewport = CGRect(x: 28, y: 116, width: 264, height: 180)
+        let tileFrame = CGRect(x: 28, y: 116, width: 128, height: 48)
+
+        XCTAssertEqual(
+            FavoriteFolderDropLocator.target(
+                at: CGPoint(x: 60, y: 140),
+                tiles: [folderID: tileFrame],
+                viewport: viewport,
+                addFrame: cardFrame
+            ),
+            .folder(folderID)
+        )
+        // Header, padding, and empty space inside the Quick Access card all pin.
+        XCTAssertEqual(
+            FavoriteFolderDropLocator.target(
+                at: CGPoint(x: 80, y: 80),
+                tiles: [folderID: tileFrame],
+                viewport: viewport,
+                addFrame: cardFrame
+            ),
+            .addFavorite
+        )
+        XCTAssertEqual(
+            FavoriteFolderDropLocator.target(
+                at: CGPoint(x: 220, y: 240),
+                tiles: [folderID: tileFrame],
+                viewport: viewport,
+                addFrame: cardFrame
+            ),
+            .addFavorite
+        )
+        // Outside the card returns nil so drops fall through to the bottom Shelf.
+        XCTAssertNil(
+            FavoriteFolderDropLocator.target(
+                at: CGPoint(x: 220, y: 360),
+                tiles: [folderID: tileFrame],
+                viewport: viewport,
+                addFrame: cardFrame
+            )
+        )
     }
 
     private func makeStore(

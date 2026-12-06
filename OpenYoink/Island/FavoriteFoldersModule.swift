@@ -506,17 +506,13 @@ final class FavoriteFoldersStore {
     }
 
     private func updateNotice(for summary: FavoriteFolderImportSummary) {
-        if summary.added > 0 {
-            showNotice(
-                summary.added == 1
-                    ? String(localized: "Added to Quick Access.")
-                    : String(localized: "Items added to Quick Access."),
-                isError: false
-            )
-        } else if summary.duplicates > 0 && summary.rejected == 0 {
-            showNotice(String(localized: "Already in Quick Access."), isError: false)
+        if summary.added > 0 && summary.rejected == 0 {
+            noticeMessage = nil
+            noticeIsError = false
         } else if summary.rejected > 0 {
             showNotice(String(localized: "Some items could not be added."), isError: true)
+        } else if summary.duplicates > 0 {
+            showNotice(String(localized: "Already in Quick Access."), isError: false)
         }
     }
 

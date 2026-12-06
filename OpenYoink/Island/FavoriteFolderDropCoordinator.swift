@@ -5,9 +5,12 @@ enum FavoriteFolderDropTarget: Equatable { case folder(UUID), addFavorite }
 enum FavoriteFolderDropLocator {
     static func target(at point: CGPoint, tiles: [UUID: CGRect], viewport: CGRect,
                        addFrame: CGRect) -> FavoriteFolderDropTarget? {
+        if viewport.contains(point),
+           let hit = tiles.first(where: { $0.value.intersection(viewport).contains(point) }) {
+            return .folder(hit.key)
+        }
         if !addFrame.isEmpty && addFrame.contains(point) { return .addFavorite }
-        guard viewport.contains(point) else { return nil }
-        return tiles.first { $0.value.intersection(viewport).contains(point) }.map { .folder($0.key) }
+        return nil
     }
 }
 
@@ -43,14 +46,25 @@ final class FavoriteFolderDropCoordinator {
                                                   viewport: viewport, addFrame: addFrame)
         switch hit {
         case .folder(let id):
-            guard !folders.isUnavailable(id), folders.isCopyDestination(id),
-                  Self.hasFiles(context) else { return false }
+            if !folders.isUnavailable(id), folders.isCopyDestination(id), Self.hasFiles(context) {
+                target = hit
+                return true
+            }
+            // Non-directory favorites (pinned files / .app packages) and unavailable
+            // tiles are not copy targets; treat external drops inside the card as pin.
+            if !addFrame.isEmpty, addFrame.contains(context.location),
+               !context.isInternal, folders.canImportFolders(from: context.pasteboard) {
+                target = .addFavorite
+                return true
+            }
+            return false
         case .addFavorite:
             guard !context.isInternal, folders.canImportFolders(from: context.pasteboard) else { return false }
-        case nil: return false
+            target = .addFavorite
+            return true
+        case nil:
+            return false
         }
-        target = hit
-        return true
     }
     func perform(_ context: DragContainerDropContext) -> Bool {
         guard update(context), let target else { return false }
