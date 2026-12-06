@@ -5556,6 +5556,36 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Add files or folders you open often." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加常用的文件或文件夹" } }
       }
+    },
+    "Break" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Break" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "休息" } }
+      }
+    },
+    "min" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "min" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分钟" } }
+      }
+    },
+    "Minutes" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Minutes" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分钟" } }
+      }
+    },
+    "Click to set focus title" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Click to set focus title" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "点击输入本次专注标题" } }
+      }
+    },
+    "Clear" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Clear" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "清除" } }
+      }
     }
   },
   "version" : "1.0"

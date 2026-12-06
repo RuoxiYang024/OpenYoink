@@ -14,8 +14,6 @@ struct IslandRootView: View {
     @Environment(FavoriteFolderDropCoordinator.self) private var folderCopy
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isCompactHovering = false
-    @State private var isCollapseControlHovering = false
-    @State private var isSettingsControlHovering = false
     @State private var renderedSurfaceState: IslandSurfaceState = .compact
     @State private var activeSurfaceAnimation: UUID?
     @State private var requestedSurfaceTransitionID: UInt64 = 0
@@ -374,17 +372,18 @@ struct IslandRootView: View {
     }
 
     private var expandedContent: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             if hasPhysicalNotch {
-                physicalNotchTopStrip
-            } else {
-                floatingTopStrip
-                    .padding(.top, 12)
-                    .padding(.horizontal, 14)
+                // Keep quiet vertical clearance behind the physical camera housing
+                // without rendering top-bar action buttons.
+                Color.clear
+                    .frame(height: (coordinator.currentLayout?.topInset ?? 32) + 8)
+                    .allowsHitTesting(false)
             }
             expandedBody
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
+                .padding(.top, hasPhysicalNotch ? 0 : 14)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
         }
@@ -454,182 +453,6 @@ struct IslandRootView: View {
 
     private var expandedSurfaceShape: IslandSurfaceShape {
         IslandSurfaceShape(attachedToScreenTop: hasPhysicalNotch, cornerRadius: 26)
-    }
-
-    private var physicalNotchTopStrip: some View {
-        let notchWidth = coordinator.currentLayout?.cameraHousingWidth ?? 0
-        let notchHeight = coordinator.currentLayout?.topInset ?? 32
-        let stripHeight = notchHeight
-            + IslandGeometryResolver.physicalNotchClickExtension
-
-        return ZStack(alignment: .top) {
-            HStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    settingsButton(size: 24)
-                    if case .running = timerStore.state {
-                        Text(timerStore.formattedRemaining)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white.opacity(0.72))
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Color.clear
-                    .frame(width: notchWidth)
-                    .allowsHitTesting(false)
-
-                HStack(spacing: 6) {
-                    Spacer(minLength: 0)
-                    if registry.isEnabled(.shelf), !shelfStore.items.isEmpty {
-                        HStack(spacing: 3) {
-                            Image(systemName: "tray.full.fill")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text("\(shelfStore.items.count)")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(.white.opacity(0.68))
-                        .padding(.horizontal, 6)
-                        .frame(height: 20)
-                        .background(Capsule().fill(Color.white.opacity(0.08)))
-                    }
-                    pinButton(size: 24)
-                }
-                .padding(.trailing, 6)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .frame(height: notchHeight)
-            .padding(.horizontal, 8)
-
-            // Explicit top-most collapse chin below the physical camera housing.
-            Button {
-                coordinator.collapse()
-            } label: {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: notchHeight)
-                    Capsule()
-                        .fill(Color.white.opacity(isCollapseControlHovering ? 0.50 : 0.22))
-                        .frame(width: 30, height: 3)
-                        .padding(.top, 2)
-                    Spacer(minLength: 0)
-                }
-                .frame(width: notchWidth, height: stripHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                if reduceMotion {
-                    isCollapseControlHovering = hovering
-                } else {
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        isCollapseControlHovering = hovering
-                    }
-                }
-            }
-            .accessibilityLabel(Text("Collapse Island"))
-            .help(Text("Collapse Island"))
-        }
-        .frame(height: stripHeight)
-    }
-
-    private var floatingTopStrip: some View {
-        HStack(spacing: 8) {
-            settingsButton(size: 26)
-
-            if let tint = silentSystemSeverityColor {
-                Circle()
-                    .fill(tint)
-                    .frame(width: 6, height: 6)
-                    .accessibilityHidden(true)
-            }
-
-            Spacer(minLength: 4)
-
-            if registry.isEnabled(.shelf), !shelfStore.items.isEmpty {
-                HStack(spacing: 4) {
-                    Image(systemName: "tray.full.fill")
-                        .font(.system(size: 9.5, weight: .semibold))
-                    Text("\(shelfStore.items.count)")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(.white.opacity(0.70))
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-            }
-
-            pinButton(size: 26)
-
-            Button {
-                coordinator.collapse()
-            } label: {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.76))
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Color.white.opacity(0.07)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Collapse Island"))
-            .help(Text("Collapse Island"))
-        }
-        .frame(height: 26)
-    }
-
-    private func pinButton(size: CGFloat) -> some View {
-        let isPinned = coordinator.surfaceState == .pinned
-        return Button {
-            coordinator.setPinned(!isPinned)
-        } label: {
-            Image(systemName: isPinned ? "pin.fill" : "pin")
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(isPinned ? Color.accentColor : Color.white.opacity(0.72))
-                .frame(width: size, height: size)
-                .background(Circle().fill(isPinned
-                                          ? Color.accentColor.opacity(0.18)
-                                          : Color.white.opacity(0.07)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(pinLabel))
-        .help(Text(pinLabel))
-    }
-
-    private func settingsButton(size: CGFloat) -> some View {
-        let isActive = coordinator.isShowingModuleLibrary
-        return Button {
-            coordinator.isShowingModuleLibrary.toggle()
-        } label: {
-            Image(systemName: isActive ? "xmark" : "gearshape")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(isActive
-                                 ? Color.accentColor
-                                 : Color.white.opacity(isSettingsControlHovering ? 1 : 0.72))
-                .frame(width: size, height: size)
-                .background {
-                    Circle().fill(isActive
-                                  ? Color.accentColor.opacity(0.18)
-                                  : Color.white.opacity(isSettingsControlHovering ? 0.14 : 0.07))
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            if reduceMotion {
-                isSettingsControlHovering = hovering
-            } else {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    isSettingsControlHovering = hovering
-                }
-            }
-        }
-        .accessibilityLabel(Text("Module Library"))
-        .help(Text("Module Library"))
     }
 
     private func openSettings() {

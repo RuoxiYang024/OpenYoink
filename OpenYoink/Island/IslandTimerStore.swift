@@ -6,30 +6,42 @@ import Observation
 final class IslandTimerStore: IslandModule {
     enum Mode: String, Codable, CaseIterable, Sendable {
         case focus
-        case shortBreak
-        case longBreak
+        case rest = "break"
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let raw = try container.decode(String.self)
+            switch raw {
+            case "focus":
+                self = .focus
+            case "break", "shortBreak", "longBreak":
+                self = .rest
+            default:
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Unknown timer mode: \(raw)"
+                )
+            }
+        }
 
         var defaultMinutes: Int {
             switch self {
             case .focus: 25
-            case .shortBreak: 5
-            case .longBreak: 15
+            case .rest: 10
             }
         }
 
         var title: String {
             switch self {
             case .focus: String(localized: "Focus")
-            case .shortBreak: String(localized: "Short break")
-            case .longBreak: String(localized: "Long break")
+            case .rest: String(localized: "Break")
             }
         }
 
         var systemImage: String {
             switch self {
             case .focus: "scope"
-            case .shortBreak: "cup.and.saucer.fill"
-            case .longBreak: "leaf.fill"
+            case .rest: "cup.and.saucer.fill"
             }
         }
     }

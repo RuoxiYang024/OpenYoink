@@ -89,13 +89,31 @@ final class IslandTimerStoreTests: XCTestCase {
 
         let first = IslandTimerStore(defaults: defaults)
         XCTAssertEqual(first.mode, .focus)
-        first.selectMode(.longBreak)
+        first.selectMode(.rest)
         first.setGoal("Read the architecture notes")
 
         let restored = IslandTimerStore(defaults: defaults)
-        XCTAssertEqual(restored.mode, .longBreak)
-        XCTAssertEqual(restored.mode.defaultMinutes, 15)
+        XCTAssertEqual(restored.mode, .rest)
+        XCTAssertEqual(restored.mode.defaultMinutes, 10)
         XCTAssertEqual(restored.goal, "Read the architecture notes")
+    }
+
+    func testLegacyShortAndLongBreakModesDecodeToMergedBreak() throws {
+        for legacyRaw in ["shortBreak", "longBreak", "break"] {
+            let data = try XCTUnwrap("\"\(legacyRaw)\"".data(using: .utf8))
+            let decoded = try JSONDecoder().decode(IslandTimerStore.Mode.self, from: data)
+            XCTAssertEqual(decoded, .rest, "Expected \(legacyRaw) to decode as .rest")
+        }
+    }
+
+    func testMinutesParserSanitizesAndClamps() {
+        XCTAssertEqual(IslandTimerMinutesParser.sanitize("4a5m"), "45")
+        XCTAssertEqual(IslandTimerMinutesParser.sanitize("１２０"), "120")
+        XCTAssertEqual(IslandTimerMinutesParser.sanitize("999"), "360")
+        XCTAssertEqual(IslandTimerMinutesParser.parsed("", fallback: 25), 25)
+        XCTAssertEqual(IslandTimerMinutesParser.parsed("0", fallback: 25), 25)
+        XCTAssertEqual(IslandTimerMinutesParser.parsed("42", fallback: 25), 42)
+        XCTAssertEqual(IslandTimerMinutesParser.parsed("500", fallback: 25), 360)
     }
 
     func testRunningTimerKeepsItsSelectedMode() throws {
@@ -103,11 +121,11 @@ final class IslandTimerStoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
 
         let timer = IslandTimerStore(defaults: defaults)
-        timer.selectMode(.shortBreak)
+        timer.selectMode(.rest)
         timer.start(duration: 300)
         timer.selectMode(.focus)
 
-        XCTAssertEqual(timer.mode, .shortBreak)
+        XCTAssertEqual(timer.mode, .rest)
         timer.stop()
     }
 

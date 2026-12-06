@@ -142,9 +142,9 @@ enum IslandGeometryResolver {
     static let floatingDotDiameter: CGFloat = 10
     static let maximumExpandedWidth: CGFloat = 580
     static let minimumExpandedWidth: CGFloat = 360
-    static let expandedPreferredHeight: CGFloat = 402
+    static let expandedPreferredHeight: CGFloat = 324
     static let systemDetailsExtraHeight: CGFloat = 148
-    static let middleZoneHeight: CGFloat = 286
+    static let middleZoneHeight: CGFloat = 244
     static let shelfDrawerExtraHeight: CGFloat = 192
     static let maximumExpandedHeightFraction: CGFloat = 0.86
 

@@ -355,12 +355,11 @@ final class IslandSurfaceController: NSObject {
             && !screen.auxiliaryTopLeftArea.isEmpty
             && !screen.auxiliaryTopRightArea.isEmpty
             && notchWidth >= 40
-        let topStripHeight: CGFloat = hasNotch
-            ? screen.safeAreaTop + IslandGeometryResolver.physicalNotchClickExtension
-            : 38
+        let topInset: CGFloat = hasNotch ? screen.safeAreaTop + 8 : 14
+        let bottomInset: CGFloat = 14
 
         if islandActivityCoordinator.isShowingModuleLibrary {
-            return max(340, topStripHeight + 280)
+            return max(300, topInset + bottomInset + 260)
         }
 
         let hasSystem = islandModuleRegistry.isEnabled(.system)
@@ -373,20 +372,22 @@ final class IslandSurfaceController: NSObject {
                 || (!hasSystem && !hasMiddle)
         )
 
-        var height: CGFloat = topStripHeight + 14
+        var sections: [CGFloat] = []
         if hasSystem {
-            height += 12 + 40
+            var systemHeight: CGFloat = 40
             if islandActivityCoordinator.isSystemDetailsExpanded {
-                height += IslandGeometryResolver.systemDetailsExtraHeight
+                systemHeight += IslandGeometryResolver.systemDetailsExtraHeight
             }
+            sections.append(systemHeight)
         }
         if hasMiddle {
-            height += 12 + IslandGeometryResolver.middleZoneHeight
+            sections.append(IslandGeometryResolver.middleZoneHeight)
         }
         if showsShelfDrawer {
-            height += 12 + IslandGeometryResolver.shelfDrawerExtraHeight
+            sections.append(IslandGeometryResolver.shelfDrawerExtraHeight)
         }
-        return height
+        let gaps = CGFloat(max(0, sections.count - 1)) * 12
+        return topInset + bottomInset + sections.reduce(0, +) + gaps
     }
 
     private func islandLayout(at point: CGPoint = NSEvent.mouseLocation)
