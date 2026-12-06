@@ -111,6 +111,21 @@ enum IslandGeometryResolver {
             }
         }
 
+        /// Region that keeps the expanded Island open while hovered: covers the
+        /// expanded panel itself, a small edge tolerance, and the vertical strip
+        /// between the panel and the top edge of the screen so moving down from
+        /// the notch or top-edge menu bar does not collapse the panel mid-path.
+        func keepExpandedFrame(panelFrame: CGRect, margin: CGFloat = 12) -> CGRect {
+            let minX = min(panelFrame.minX, compactFrame.minX) - margin
+            let maxX = max(panelFrame.maxX, compactFrame.maxX) + margin
+            let minY = panelFrame.minY - margin
+            let maxY = max(screenFrame.maxY, panelFrame.maxY) + 4
+            return CGRect(x: minX,
+                          y: minY,
+                          width: maxX - minX,
+                          height: maxY - minY)
+        }
+
         var cameraHousingWidth: CGFloat { cameraHousingFrame.width }
         var topInset: CGFloat { cameraHousingFrame.height }
     }
@@ -125,12 +140,12 @@ enum IslandGeometryResolver {
     static let floatingCompactSize = CGSize(width: 224, height: 38)
     static let floatingDotHitSize = CGSize(width: 44, height: 22)
     static let floatingDotDiameter: CGFloat = 10
-    static let maximumExpandedWidth: CGFloat = 500
+    static let maximumExpandedWidth: CGFloat = 580
     static let minimumExpandedWidth: CGFloat = 360
-    static let expandedPreferredHeight: CGFloat = 292
-    static let systemDetailsExtraHeight: CGFloat = 136
-    static let shelfDrawerExtraHeight: CGFloat = 176
-    static let maximumExpandedHeightFraction: CGFloat = 0.68
+    static let expandedPreferredHeight: CGFloat = 362
+    static let systemDetailsExtraHeight: CGFloat = 144
+    static let shelfDrawerExtraHeight: CGFloat = 192
+    static let maximumExpandedHeightFraction: CGFloat = 0.82
 
     /// Chooses the screen under the pointer/drag and falls back to the first
     /// remaining screen after a display is unplugged. Keeping this selection
@@ -198,10 +213,11 @@ enum IslandGeometryResolver {
                               y: topAnchor - expandedHeight,
                               width: expandedWidth,
                               height: expandedHeight)
-        let activationHeight: CGFloat = 88
-        let activation = CGRect(x: horizontalAnchor - expandedWidth / 2,
+        let activationHeight: CGFloat = 110
+        let activationWidth = max(expandedWidth, 560)
+        let activation = CGRect(x: horizontalAnchor - activationWidth / 2,
                                 y: screen.frame.maxY - activationHeight,
-                                width: expandedWidth,
+                                width: activationWidth,
                                 height: activationHeight + 4)
         return Layout(hasPhysicalNotch: hasNotch,
                       cameraHousingFrame: housing,

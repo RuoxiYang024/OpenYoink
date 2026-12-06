@@ -53,7 +53,9 @@ enum IslandScreenCatalog {
         for target: SettingsStore.IslandDisplayTarget,
         pointerPoint: CGPoint
     ) -> NSScreen? {
-        let screens = NSScreen.screens
+        let allScreens = NSScreen.screens
+        let usable = allScreens.filter { $0.frame.width >= 200 && $0.frame.height >= 200 }
+        let screens = usable.isEmpty ? allScreens : usable
         let candidates = screens.enumerated().map { index, screen in
             IslandScreenSelectionCandidate(
                 id: identifier(for: screen),

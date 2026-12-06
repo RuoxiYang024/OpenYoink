@@ -183,9 +183,9 @@ struct IslandCompactSystemBar: View {
                         .frame(width: 18)
                         .padding(.leading, 4)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity)
-                .frame(height: 36)
+                .frame(height: 40)
                 .background {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(Color.white.opacity(isBarHovering || isExpanded ? 0.08 : 0.052))
@@ -238,20 +238,20 @@ struct IslandCompactSystemBar: View {
         let tint = severity.indicatorColor
         return HStack(spacing: 4) {
             Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(tint?.opacity(0.92) ?? Color.white.opacity(0.48))
             if let label {
                 Text(label)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.50))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.52))
                     .lineLimit(1)
             }
             Text(value)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint ?? Color.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
+                .minimumScaleFactor(0.8)
             if let tint {
                 Circle()
                     .fill(tint)
@@ -289,7 +289,7 @@ struct IslandCompactSystemBar: View {
                     severity: snapshot.thermalSeverity
                 )
             }
-            .frame(height: 44)
+            .frame(height: 48)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("Highest usage applications")
@@ -329,10 +329,10 @@ struct IslandCompactSystemBar: View {
                     }
                 }
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
-            .frame(height: 78, alignment: .top)
+            .frame(height: 82, alignment: .top)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.white.opacity(0.038))

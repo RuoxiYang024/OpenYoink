@@ -17,8 +17,8 @@ struct FavoriteFoldersModuleView: View {
     @State private var renameText = ""
 
     private var columns: [GridItem] {
-        let minimum: CGFloat = isCompact ? 96 : 120
-        let spacing: CGFloat = isCompact ? 6 : 8
+        let minimum: CGFloat = isCompact ? 112 : 120
+        let spacing: CGFloat = 8
         return [
             GridItem(.flexible(minimum: minimum), spacing: spacing),
             GridItem(.flexible(minimum: minimum), spacing: spacing),
@@ -26,7 +26,7 @@ struct FavoriteFoldersModuleView: View {
     }
 
     var body: some View {
-        VStack(spacing: isCompact ? 6 : 10) {
+        VStack(spacing: isCompact ? 8 : 10) {
             if isCompact {
                 compactHeader
             } else {
@@ -48,12 +48,12 @@ struct FavoriteFoldersModuleView: View {
                     .minimumScaleFactor(0.82)
                 Spacer(minLength: 0)
             }
-            .font(isCompact ? .system(size: 10, weight: .medium) : .caption)
+            .font(isCompact ? .system(size: 10.5, weight: .medium) : .caption)
             .foregroundStyle(copyCoordinator.target == .addFavorite
                              ? Color.white
                              : IslandVisualStyle.secondaryText)
-            .padding(.horizontal, isCompact ? 7 : 8)
-            .padding(.vertical, isCompact ? 4.5 : 8)
+            .padding(.horizontal, isCompact ? 9 : 8)
+            .padding(.vertical, isCompact ? 6 : 8)
             .background(copyCoordinator.target == .addFavorite
                         ? IslandVisualStyle.selectedFill
                         : IslandVisualStyle.cardFill,
@@ -133,7 +133,7 @@ struct FavoriteFoldersModuleView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(isCompact ? 8 : 2)
+        .padding(isCompact ? 11 : 2)
         .background {
             if isCompact {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -185,23 +185,23 @@ struct FavoriteFoldersModuleView: View {
     private var compactHeader: some View {
         HStack(spacing: 6) {
             Image(systemName: "folder.fill")
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
             Text("Quick Access")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.92))
             if !store.items.isEmpty {
                 Text("\(store.items.count)")
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.50))
             }
             Spacer(minLength: 4)
             Button(action: chooseFolders) {
                 Image(systemName: "plus")
-                    .font(.system(size: 9.5, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Color.white)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 22, height: 22)
                     .background {
                         Circle()
                             .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.86))
@@ -213,7 +213,7 @@ struct FavoriteFoldersModuleView: View {
             .accessibilityLabel(Text("Add files or folders"))
             .help(Text("Add files or folders"))
         }
-        .frame(height: 20)
+        .frame(height: 22)
     }
 
     private var fullHeader: some View {
@@ -335,22 +335,22 @@ private struct FavoriteFolderTile: View {
     let onRename: () -> Void
 
     var body: some View {
-        HStack(spacing: isCompact ? 7 : 10) {
+        HStack(spacing: isCompact ? 8 : 10) {
             Image(systemName: iconSystemName)
-                .font(.system(size: isCompact ? 17 : 23, weight: .medium))
+                .font(.system(size: isCompact ? 19 : 23, weight: .medium))
                 .foregroundStyle(isUnavailable ? Color.orange : Color.accentColor)
-                .frame(width: isCompact ? 22 : 30)
+                .frame(width: isCompact ? 24 : 30)
 
-            VStack(alignment: .leading, spacing: isCompact ? 1.5 : 3) {
+            VStack(alignment: .leading, spacing: isCompact ? 2 : 3) {
                 Text(item.displayName)
-                    .font(.system(size: isCompact ? 10.5 : 11, weight: .semibold))
+                    .font(.system(size: isCompact ? 11.5 : 11, weight: .semibold))
                     .foregroundStyle(IslandVisualStyle.primaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(isUnavailable
                      ? String(localized: "Unavailable")
                      : item.parentDisplayName)
-                    .font(.system(size: isCompact ? 8.5 : 9, weight: .medium, design: .monospaced))
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(isUnavailable ? Color.orange.opacity(0.88)
                                      : IslandVisualStyle.tertiaryText)
                     .lineLimit(1)
@@ -358,10 +358,10 @@ private struct FavoriteFolderTile: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, isCompact ? 7 : 10)
+        .padding(.horizontal, isCompact ? 9 : 10)
         .frame(maxWidth: .infinity,
-               minHeight: isCompact ? 42 : 56,
-               maxHeight: isCompact ? 42 : 56)
+               minHeight: isCompact ? 48 : 56,
+               maxHeight: isCompact ? 48 : 56)
         .background(tileBackground)
         .overlay(tileBorder)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))

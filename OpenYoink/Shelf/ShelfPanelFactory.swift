@@ -110,12 +110,15 @@ extension ShelfWindowController {
                 self?.onClassicDestinationEntered?(sequenceNumber)
             },
             onDestinationEnded: { [weak self] sequenceNumber, accepted in
-                guard presentationStyle == .classic else { return }
-                self?.onClassicDestinationEnded?(sequenceNumber, accepted)
+                if presentationStyle == .classic {
+                    self?.onClassicDestinationEnded?(sequenceNumber, accepted)
+                } else {
+                    self?.handleIslandPanelDestinationEnded(accepted: accepted)
+                }
             },
             onExternalDragHoverChanged: { [weak self] active in
                 guard presentationStyle == .island else { return }
-                self?.islandActivityCoordinator.isPanelExternalDragActive = active
+                self?.handleIslandPanelExternalDragHoverChanged(active)
             },
             contentViewController: hostingController
         )

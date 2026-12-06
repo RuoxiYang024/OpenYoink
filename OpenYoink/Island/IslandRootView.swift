@@ -374,7 +374,7 @@ struct IslandRootView: View {
     }
 
     private var expandedContent: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             if hasPhysicalNotch {
                 physicalNotchTopStrip
             } else {
@@ -386,7 +386,7 @@ struct IslandRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .padding(.horizontal, 14)
-                .padding(.bottom, 12)
+                .padding(.bottom, 14)
         }
         .contentShape(expandedSurfaceShape)
         .background {
@@ -582,7 +582,7 @@ struct IslandRootView: View {
             .accessibilityLabel(Text("Collapse Island"))
             .help(Text("Collapse Island"))
         }
-        .frame(height: 28)
+        .frame(height: 30)
     }
 
     private func pinButton(size: CGFloat) -> some View {

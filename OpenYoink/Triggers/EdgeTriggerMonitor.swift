@@ -68,11 +68,14 @@ struct EdgeFileDragTracker: Sendable, Equatable {
 
     mutating func mouseDragged(changeCount: Int, hasFileContent: Bool) -> Bool {
         guard let mouseDownChangeCount else { return false }
-        guard observedChangeCount != changeCount else { return hasFreshFileContent }
-
-        observedChangeCount = changeCount
-        if changeCount != mouseDownChangeCount {
+        guard changeCount != mouseDownChangeCount else { return hasFreshFileContent }
+        if observedChangeCount != changeCount {
+            observedChangeCount = changeCount
             hasFreshFileContent = hasFileContent
+        } else if hasFileContent {
+            // Source apps may call clearContents() and populate file types lazily
+            // without incrementing changeCount a second time.
+            hasFreshFileContent = true
         }
         return hasFreshFileContent
     }

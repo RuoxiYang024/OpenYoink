@@ -107,6 +107,7 @@ final class ShelfWindowController: NSObject {
     private lazy var islandSurface = IslandSurfaceController(
         panel: islandPanel, settings: settings, modules: islandModules,
         shelfStore: store,
+        transferStore: transferStore,
         quickLookCoordinator: quickLookCoordinator
     )
 
@@ -728,5 +729,13 @@ final class ShelfWindowController: NSObject {
 
     func islandDragEnded(imported: Bool) {
         islandSurface.islandDragEnded(imported: imported)
+    }
+
+    func handleIslandPanelExternalDragHoverChanged(_ active: Bool) {
+        islandSurface.handlePanelExternalDragHoverChanged(active)
+    }
+
+    func handleIslandPanelDestinationEnded(accepted: Bool) {
+        islandSurface.handlePanelDestinationEnded(accepted: accepted)
     }
 }

@@ -177,7 +177,7 @@ final class IslandGeometryResolverTests: XCTestCase {
                                  after.visibleFrame.height * 0.6)
     }
 
-    func testDynamicExpandedHeightKeepsTopAnchorFixedAndWidensTo500() {
+    func testDynamicExpandedHeightKeepsTopAnchorFixedAndWidensTo580() {
         let screen = IslandGeometryResolver.ScreenGeometry(
             frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
             visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 944),
@@ -185,16 +185,35 @@ final class IslandGeometryResolverTests: XCTestCase {
             auxiliaryTopLeftArea: CGRect(x: 0, y: 944, width: 645, height: 38),
             auxiliaryTopRightArea: CGRect(x: 867, y: 944, width: 645, height: 38)
         )
-        let empty = IslandGeometryResolver.resolve(screen: screen, preferredExpandedHeight: 292)
+        let empty = IslandGeometryResolver.resolve(screen: screen, preferredExpandedHeight: 362)
         let withShelf = IslandGeometryResolver.resolve(
             screen: screen,
-            preferredExpandedHeight: 292 + IslandGeometryResolver.shelfDrawerExtraHeight
+            preferredExpandedHeight: 362 + IslandGeometryResolver.shelfDrawerExtraHeight
         )
-        XCTAssertEqual(empty.expandedFrame.width, 500)
-        XCTAssertEqual(withShelf.expandedFrame.width, 500)
+        XCTAssertEqual(empty.expandedFrame.width, 580)
+        XCTAssertEqual(withShelf.expandedFrame.width, 580)
         XCTAssertLessThan(empty.expandedFrame.height, withShelf.expandedFrame.height)
         XCTAssertEqual(empty.expandedFrame.maxY, withShelf.expandedFrame.maxY)
         XCTAssertEqual(withShelf.expandedFrame.maxY, screen.frame.maxY)
+    }
+
+    func testKeepExpandedFrameBridgesMenuBarStripAboveFloatingPanel() {
+        let screen = IslandGeometryResolver.ScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 869),
+            safeAreaTop: 0,
+            auxiliaryTopLeftArea: .zero,
+            auxiliaryTopRightArea: .zero
+        )
+        let layout = IslandGeometryResolver.resolve(screen: screen)
+        let keep = layout.keepExpandedFrame(panelFrame: layout.expandedFrame)
+        // Pointer pinned to screen top edge or moving across menu bar stays inside.
+        XCTAssertTrue(keep.contains(CGPoint(x: 720, y: 900)))
+        XCTAssertTrue(keep.contains(CGPoint(x: 720, y: 880)))
+        XCTAssertTrue(keep.contains(layout.expandedFrame.center))
+        // Moving outside horizontally or below bottom margin triggers auto-collapse.
+        XCTAssertFalse(keep.contains(CGPoint(x: layout.expandedFrame.minX - 20, y: 700)))
+        XCTAssertFalse(keep.contains(CGPoint(x: 720, y: layout.expandedFrame.minY - 20)))
     }
 
     func testHoverActivationIncludesTopEdgePinnedPointer() {

@@ -41,6 +41,14 @@ final class EdgeTriggerMonitorTests: XCTestCase {
         XCTAssertFalse(tracker.mouseDragged(changeCount: 22, hasFileContent: true))
     }
 
+    func testFileDrag_lazyFileTypePopulationOnSameFreshChangeCountCounts() {
+        var tracker = EdgeFileDragTracker()
+        tracker.mouseDown(changeCount: 21)
+        XCTAssertFalse(tracker.mouseDragged(changeCount: 22, hasFileContent: false))
+        XCTAssertTrue(tracker.mouseDragged(changeCount: 22, hasFileContent: true))
+        XCTAssertTrue(tracker.hasFreshFileContent)
+    }
+
     // MARK: - Edge band
 
     private let frame = CGRect(x: 0, y: 0, width: 1000, height: 800)

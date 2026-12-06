@@ -32,14 +32,14 @@ struct IslandDashboardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             if hasSystem {
                 IslandCompactSystemBar(isExpanded: systemDetailsBinding)
             }
 
             if hasMiddle {
                 middleZone
-                    .frame(height: 190)
+                    .frame(height: 250)
             }
 
             if showsShelfDrawer {
@@ -103,9 +103,9 @@ struct IslandDashboardView: View {
             .transition(.opacity.combined(with: .scale(scale: 0.985)))
         } else if hasFolders && hasTimer {
             GeometryReader { proxy in
-                let spacing: CGFloat = 10
+                let spacing: CGFloat = 12
                 let available = max(0, proxy.size.width - spacing)
-                let leftWidth = (available * 0.58).rounded(.down)
+                let leftWidth = (available * 0.54).rounded(.down)
                 let rightWidth = max(0, available - leftWidth)
                 HStack(spacing: spacing) {
                     FavoriteFoldersModuleView(
