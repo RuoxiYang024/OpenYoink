@@ -142,10 +142,11 @@ enum IslandGeometryResolver {
     static let floatingDotDiameter: CGFloat = 10
     static let maximumExpandedWidth: CGFloat = 580
     static let minimumExpandedWidth: CGFloat = 360
-    static let expandedPreferredHeight: CGFloat = 362
-    static let systemDetailsExtraHeight: CGFloat = 144
+    static let expandedPreferredHeight: CGFloat = 402
+    static let systemDetailsExtraHeight: CGFloat = 148
+    static let middleZoneHeight: CGFloat = 286
     static let shelfDrawerExtraHeight: CGFloat = 192
-    static let maximumExpandedHeightFraction: CGFloat = 0.82
+    static let maximumExpandedHeightFraction: CGFloat = 0.86
 
     /// Chooses the screen under the pointer/drag and falls back to the first
     /// remaining screen after a display is unplugged. Keeping this selection

@@ -368,18 +368,18 @@ struct IslandRootView: View {
             Text("Quick Access · \(favoriteFoldersStore.items.count)")
                 .font(.caption2.weight(.semibold))
         } else {
-            Text(String(localized: "OpenYoink Island"))
+            Text(String(localized: "Shelf"))
                 .font(.caption.weight(.semibold))
         }
     }
 
     private var expandedContent: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             if hasPhysicalNotch {
                 physicalNotchTopStrip
             } else {
                 floatingTopStrip
-                    .padding(.top, 8)
+                    .padding(.top, 12)
                     .padding(.horizontal, 14)
             }
             expandedBody
@@ -537,36 +537,32 @@ struct IslandRootView: View {
 
     private var floatingTopStrip: some View {
         HStack(spacing: 8) {
-            settingsButton(size: 24)
+            settingsButton(size: 26)
 
-            HStack(spacing: 5) {
-                Text("OpenYoink")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.76))
-                if let tint = silentSystemSeverityColor {
-                    Circle()
-                        .fill(tint)
-                        .frame(width: 5, height: 5)
-                }
+            if let tint = silentSystemSeverityColor {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
             }
 
             Spacer(minLength: 4)
 
             if registry.isEnabled(.shelf), !shelfStore.items.isEmpty {
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Image(systemName: "tray.full.fill")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 9.5, weight: .semibold))
                     Text("\(shelfStore.items.count)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                 }
-                .foregroundStyle(.white.opacity(0.68))
-                .padding(.horizontal, 7)
-                .frame(height: 22)
+                .foregroundStyle(.white.opacity(0.70))
+                .padding(.horizontal, 8)
+                .frame(height: 24)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
             }
 
-            pinButton(size: 24)
+            pinButton(size: 26)
 
             Button {
                 coordinator.collapse()
@@ -574,7 +570,7 @@ struct IslandRootView: View {
                 Image(systemName: "chevron.up")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.76))
-                    .frame(width: 24, height: 24)
+                    .frame(width: 26, height: 26)
                     .background(Circle().fill(Color.white.opacity(0.07)))
                     .contentShape(Circle())
             }
@@ -582,7 +578,7 @@ struct IslandRootView: View {
             .accessibilityLabel(Text("Collapse Island"))
             .help(Text("Collapse Island"))
         }
-        .frame(height: 30)
+        .frame(height: 26)
     }
 
     private func pinButton(size: CGFloat) -> some View {

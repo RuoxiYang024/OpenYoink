@@ -47,7 +47,6 @@ final class IslandTimerStore: IslandModule {
         var endDate: Date?
         var remaining: TimeInterval?
         var originalDuration: TimeInterval
-        var sessionID: UUID?
     }
 
     private struct PersistedConfiguration: Codable {
@@ -59,8 +58,6 @@ final class IslandTimerStore: IslandModule {
 
     private static let persistenceKey = "OpenYoink.islandTimerState"
     private static let configurationKey = "OpenYoink.islandTimerConfiguration"
-    private static let historyKey = "OpenYoink.islandFocusHistory"
-    private static let maximumHistoryCount = 2_000
 
     private let defaults: UserDefaults
     private let nowProvider: @MainActor () -> Date
@@ -70,8 +67,6 @@ final class IslandTimerStore: IslandModule {
     private(set) var tick = 0
     private(set) var mode: Mode = .focus
     private(set) var goal = ""
-    private(set) var sessions: [IslandFocusSession] = []
-    private var activeSessionID: UUID?
     var onActivity: (@MainActor (IslandActivity?) -> Void)?
     var onStateChange: (@MainActor () -> Void)?
 
@@ -80,7 +75,6 @@ final class IslandTimerStore: IslandModule {
         self.defaults = defaults
         self.nowProvider = now
         restoreConfiguration()
-        restoreHistory()
         restore()
     }
 
@@ -106,7 +100,6 @@ final class IslandTimerStore: IslandModule {
 
     func start(duration: TimeInterval) {
         let duration = max(1, duration)
-        activeSessionID = UUID()
         state = .running(endDate: nowProvider().addingTimeInterval(duration),
                          originalDuration: duration)
         persist()
@@ -155,7 +148,6 @@ final class IslandTimerStore: IslandModule {
     func reset() {
         stop()
         state = .idle
-        activeSessionID = nil
         defaults.removeObject(forKey: Self.persistenceKey)
         onActivity?(nil)
         onStateChange?()
@@ -213,16 +205,10 @@ final class IslandTimerStore: IslandModule {
             publishActivity()
             return
         }
-        completeTimer(at: endDate, originalDuration: originalDuration)
+        completeTimer(originalDuration: originalDuration)
     }
 
-    private func completeTimer(at completionDate: Date,
-                               originalDuration: TimeInterval) {
-        let sessionID = activeSessionID ?? UUID()
-        activeSessionID = sessionID
-        recordFocusSession(id: sessionID,
-                           completedAt: completionDate,
-                           duration: originalDuration)
+    private func completeTimer(originalDuration: TimeInterval) {
         state = .finished(originalDuration: originalDuration)
         stop()
         persist()
@@ -277,36 +263,6 @@ final class IslandTimerStore: IslandModule {
         defaults.set(data, forKey: Self.configurationKey)
     }
 
-    private func recordFocusSession(id: UUID,
-                                    completedAt: Date,
-                                    duration: TimeInterval) {
-        guard mode == .focus,
-              !sessions.contains(where: { $0.id == id }) else { return }
-        let trimmedGoal = goal.trimmingCharacters(in: .whitespacesAndNewlines)
-        sessions.append(.init(id: id,
-                              completedAt: completedAt,
-                              duration: duration,
-                              goal: trimmedGoal.isEmpty ? nil : trimmedGoal))
-        sessions.sort { $0.completedAt < $1.completedAt }
-        if sessions.count > Self.maximumHistoryCount {
-            sessions.removeFirst(sessions.count - Self.maximumHistoryCount)
-        }
-        persistHistory()
-    }
-
-    private func persistHistory() {
-        guard let data = try? JSONEncoder().encode(sessions) else { return }
-        defaults.set(data, forKey: Self.historyKey)
-    }
-
-    private func restoreHistory() {
-        guard let data = defaults.data(forKey: Self.historyKey),
-              let restored = try? JSONDecoder().decode([IslandFocusSession].self,
-                                                       from: data) else { return }
-        sessions = Array(restored.sorted { $0.completedAt < $1.completedAt }
-            .suffix(Self.maximumHistoryCount))
-    }
-
     private func restoreConfiguration() {
         guard let data = defaults.data(forKey: Self.configurationKey),
               let value = try? JSONDecoder().decode(PersistedConfiguration.self,
@@ -322,16 +278,13 @@ final class IslandTimerStore: IslandModule {
             value = nil
         case let .running(endDate, originalDuration):
             value = .init(kind: .running, endDate: endDate, remaining: nil,
-                          originalDuration: originalDuration,
-                          sessionID: activeSessionID)
+                          originalDuration: originalDuration)
         case let .paused(remaining, originalDuration):
             value = .init(kind: .paused, endDate: nil, remaining: remaining,
-                          originalDuration: originalDuration,
-                          sessionID: activeSessionID)
+                          originalDuration: originalDuration)
         case let .finished(originalDuration):
             value = .init(kind: .finished, endDate: nil, remaining: nil,
-                          originalDuration: originalDuration,
-                          sessionID: activeSessionID)
+                          originalDuration: originalDuration)
         }
         guard let value, let data = try? JSONEncoder().encode(value) else {
             defaults.removeObject(forKey: Self.persistenceKey)
@@ -348,20 +301,16 @@ final class IslandTimerStore: IslandModule {
         }
         switch value.kind {
         case .running:
-            activeSessionID = value.sessionID ?? UUID()
             if let endDate = value.endDate, endDate > nowProvider() {
                 state = .running(endDate: endDate, originalDuration: value.originalDuration)
             } else {
-                completeTimer(at: value.endDate ?? nowProvider(),
-                              originalDuration: value.originalDuration)
+                completeTimer(originalDuration: value.originalDuration)
                 return
             }
         case .paused:
-            activeSessionID = value.sessionID ?? UUID()
             state = .paused(remaining: max(0, value.remaining ?? 0),
                             originalDuration: value.originalDuration)
         case .finished:
-            activeSessionID = value.sessionID
             state = .finished(originalDuration: value.originalDuration)
         }
         publishActivity()

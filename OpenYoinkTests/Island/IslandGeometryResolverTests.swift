@@ -185,10 +185,14 @@ final class IslandGeometryResolverTests: XCTestCase {
             auxiliaryTopLeftArea: CGRect(x: 0, y: 944, width: 645, height: 38),
             auxiliaryTopRightArea: CGRect(x: 867, y: 944, width: 645, height: 38)
         )
-        let empty = IslandGeometryResolver.resolve(screen: screen, preferredExpandedHeight: 362)
+        let empty = IslandGeometryResolver.resolve(
+            screen: screen,
+            preferredExpandedHeight: IslandGeometryResolver.expandedPreferredHeight
+        )
         let withShelf = IslandGeometryResolver.resolve(
             screen: screen,
-            preferredExpandedHeight: 362 + IslandGeometryResolver.shelfDrawerExtraHeight
+            preferredExpandedHeight: IslandGeometryResolver.expandedPreferredHeight
+                + 12 + IslandGeometryResolver.shelfDrawerExtraHeight
         )
         XCTAssertEqual(empty.expandedFrame.width, 580)
         XCTAssertEqual(withShelf.expandedFrame.width, 580)

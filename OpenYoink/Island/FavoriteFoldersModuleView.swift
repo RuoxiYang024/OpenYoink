@@ -26,7 +26,7 @@ struct FavoriteFoldersModuleView: View {
     }
 
     var body: some View {
-        VStack(spacing: isCompact ? 8 : 10) {
+        VStack(spacing: isCompact ? 12 : 10) {
             if isCompact {
                 compactHeader
             } else {
@@ -38,9 +38,9 @@ struct FavoriteFoldersModuleView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "plus.rectangle.on.folder")
-                    .font(.system(size: isCompact ? 10 : 12, weight: .medium))
+                    .font(.system(size: isCompact ? 11 : 12, weight: .medium))
                 Text(isCompact
                      ? String(localized: "Drop to pin file or folder")
                      : String(localized: "Drop a file or folder here to add a favorite"))
@@ -48,19 +48,20 @@ struct FavoriteFoldersModuleView: View {
                     .minimumScaleFactor(0.82)
                 Spacer(minLength: 0)
             }
-            .font(isCompact ? .system(size: 10.5, weight: .medium) : .caption)
+            .font(isCompact ? .system(size: 11, weight: .medium) : .caption)
             .foregroundStyle(copyCoordinator.target == .addFavorite
                              ? Color.white
                              : IslandVisualStyle.secondaryText)
-            .padding(.horizontal, isCompact ? 9 : 8)
-            .padding(.vertical, isCompact ? 6 : 8)
+            .padding(.horizontal, isCompact ? 10 : 8)
+            .frame(height: isCompact ? 30 : nil)
+            .padding(.vertical, isCompact ? 0 : 8)
             .background(copyCoordinator.target == .addFavorite
                         ? IslandVisualStyle.selectedFill
                         : IslandVisualStyle.cardFill,
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
                 if copyCoordinator.target == .addFavorite {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 1)
                 }
             }
@@ -84,15 +85,15 @@ struct FavoriteFoldersModuleView: View {
 
             if store.items.isEmpty {
                 if isCompact {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 6) {
                         Image(systemName: "folder.badge.plus")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.34))
+                            .font(.system(size: 20, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.30))
                         Text("No favorites")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.76))
                         Text("Add files or folders you open often.")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.white.opacity(0.42))
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -107,7 +108,7 @@ struct FavoriteFoldersModuleView: View {
                 }
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: isCompact ? 6 : 8) {
+                    LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(store.items) { item in
                             FavoriteFolderTile(
                                 item: item,
@@ -132,12 +133,12 @@ struct FavoriteFoldersModuleView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.viewport = $0 }
             }
         }
+        .padding(isCompact ? 14 : 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(isCompact ? 11 : 2)
         .background {
             if isCompact {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(0.04))
+                    .fill(Color.white.opacity(0.042))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
@@ -149,6 +150,7 @@ struct FavoriteFoldersModuleView: View {
                     }
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: isCompact ? 12 : 8, style: .continuous))
         .onDisappear {
             copyCoordinator.tileFrames.removeAll()
             copyCoordinator.viewport = .zero
@@ -185,26 +187,26 @@ struct FavoriteFoldersModuleView: View {
     private var compactHeader: some View {
         HStack(spacing: 6) {
             Image(systemName: "folder.fill")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
             Text("Quick Access")
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.92))
             if !store.items.isEmpty {
                 Text("\(store.items.count)")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.50))
+                    .foregroundStyle(.white.opacity(0.48))
             }
             Spacer(minLength: 4)
             Button(action: chooseFolders) {
                 Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(Color.white)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 24, height: 24)
                     .background {
                         Circle()
-                            .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.86))
+                            .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.88))
                     }
                     .contentShape(Circle())
             }
@@ -213,7 +215,7 @@ struct FavoriteFoldersModuleView: View {
             .accessibilityLabel(Text("Add files or folders"))
             .help(Text("Add files or folders"))
         }
-        .frame(height: 22)
+        .frame(height: 24)
     }
 
     private var fullHeader: some View {

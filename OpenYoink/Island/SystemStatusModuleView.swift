@@ -124,7 +124,7 @@ struct IslandCompactSystemBar: View {
     private var snapshot: SystemSnapshot { store.snapshot }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             Button {
                 if reduceMotion {
                     isExpanded.toggle()
@@ -172,29 +172,30 @@ struct IslandCompactSystemBar: View {
                                 .frame(width: 5, height: 5)
                         }
                         .foregroundStyle(thermalColor)
-                        .padding(.leading, 4)
+                        .padding(.leading, 6)
                         .help(Text(SystemStatusFormatting.thermalTitle(snapshot.thermalStatus)))
                     }
 
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(isBarHovering ? 0.80 : 0.42))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(isBarHovering ? 0.80 : 0.44))
                         .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                        .frame(width: 18)
+                        .frame(width: 16)
                         .padding(.leading, 4)
                 }
-                .padding(.horizontal, 12)
+                .padding(.leading, 12)
+                .padding(.trailing, 10)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
                 .background {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(Color.white.opacity(isBarHovering || isExpanded ? 0.08 : 0.052))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white.opacity(isBarHovering || isExpanded ? 0.075 : 0.046))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(barBorderColor, lineWidth: 0.85)
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(barBorderColor, lineWidth: 0.75)
                         }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { isBarHovering = $0 }
@@ -207,11 +208,13 @@ struct IslandCompactSystemBar: View {
 
             if isExpanded {
                 expandedDetails
+                    .padding(.top, 8)
                     .transition(reduceMotion
                                 ? .opacity
                                 : .opacity.combined(with: .move(edge: .top)))
             }
         }
+        .clipped()
     }
 
     private var barBorderColor: Color {
@@ -263,8 +266,8 @@ struct IslandCompactSystemBar: View {
     }
 
     private var expandedDetails: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
                 detailPill(
                     title: "Memory",
                     value: SystemStatusFormatting.memorySummary(snapshot),
@@ -291,7 +294,7 @@ struct IslandCompactSystemBar: View {
             }
             .frame(height: 48)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Highest usage applications")
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.48))
@@ -329,10 +332,10 @@ struct IslandCompactSystemBar: View {
                     }
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity)
-            .frame(height: 82, alignment: .top)
+            .frame(height: 84, alignment: .top)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.white.opacity(0.038))
@@ -342,7 +345,8 @@ struct IslandCompactSystemBar: View {
                     }
             }
         }
-        .frame(height: IslandGeometryResolver.systemDetailsExtraHeight - 6, alignment: .top)
+        .frame(height: IslandGeometryResolver.systemDetailsExtraHeight - 8, alignment: .top)
+        .clipped()
     }
 
     private func detailPill(

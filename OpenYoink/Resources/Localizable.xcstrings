@@ -5544,6 +5544,18 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Back to timer" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "返回计时器" } }
       }
+    },
+    "No favorites" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No favorites" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无收藏" } }
+      }
+    },
+    "Add files or folders you open often." : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add files or folders you open often." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加常用的文件或文件夹" } }
+      }
     }
   },
   "version" : "1.0"

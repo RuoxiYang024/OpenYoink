@@ -375,16 +375,16 @@ final class IslandSurfaceController: NSObject {
 
         var height: CGFloat = topStripHeight + 14
         if hasSystem {
-            height += 10 + 40
+            height += 12 + 40
             if islandActivityCoordinator.isSystemDetailsExpanded {
                 height += IslandGeometryResolver.systemDetailsExtraHeight
             }
         }
         if hasMiddle {
-            height += 10 + 250
+            height += 12 + IslandGeometryResolver.middleZoneHeight
         }
         if showsShelfDrawer {
-            height += 10 + IslandGeometryResolver.shelfDrawerExtraHeight
+            height += 12 + IslandGeometryResolver.shelfDrawerExtraHeight
         }
         return height
     }

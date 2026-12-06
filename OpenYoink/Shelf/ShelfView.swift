@@ -217,7 +217,7 @@ struct ShelfView: View {
     // MARK: - Content
 
     private var content: some View {
-        VStack(spacing: presentationStyle == .island ? 5 : 4) {
+        VStack(spacing: presentationStyle == .island ? 8 : 4) {
             if presentationStyle == .classic {
                 header
                 searchControls
@@ -258,7 +258,7 @@ struct ShelfView: View {
                         : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .padding(presentationStyle == .island ? 6 : 8)
+        .padding(presentationStyle == .island ? 10 : 8)
         .background {
 
             if presentationStyle != .classic {
