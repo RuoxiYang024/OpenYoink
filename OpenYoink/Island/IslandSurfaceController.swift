@@ -712,6 +712,9 @@ final class IslandSurfaceController: NSObject {
                 if canAutoRevealForDrag { ensureDragWatchRunning() }
                 return
             }
+            if !panel.frame.contains(point) {
+                panel.dismissActiveFieldEditor()
+            }
             if islandActivityCoordinator.surfaceState == .expanded,
                !panel.frame.contains(point) {
                 islandLogger.notice("outside-click event=\(event.eventNumber) window=\(event.windowNumber)")
@@ -877,9 +880,18 @@ final class IslandSurfaceController: NSObject {
     }
 
     @objc private nonisolated func islandWindowStateDidChange(_ notification: Notification) {
-        let reason = notification.name.rawValue
+        let name = notification.name
+        let reason = name.rawValue
         Task { @MainActor [weak self] in
-            self?.logIslandPresentation(reason)
+            guard let self else { return }
+            if name == NSWindow.didResignKeyNotification {
+                self.panel.dismissActiveFieldEditor()
+                if self.islandActivityCoordinator.surfaceState == .expanded {
+                    let point = NSEvent.mouseLocation
+                    self.updateHoverAutoCollapse(at: point, layout: self.islandLayout(at: point))
+                }
+            }
+            self.logIslandPresentation(reason)
         }
     }
 

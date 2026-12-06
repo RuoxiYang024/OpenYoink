@@ -5086,7 +5086,7 @@
     "Timer" : {
       "extractionState" : "manual", "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Timer" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "计时器" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "专注" } }
       }
     },
     "Short break" : {

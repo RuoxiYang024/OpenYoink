@@ -49,6 +49,29 @@ final class ShelfPanel: NSPanel {
         allowsTopEdgeOverlap ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
 
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            dismissFieldEditorIfClickedOutside(at: event.locationInWindow)
+        default:
+            break
+        }
+        super.sendEvent(event)
+    }
+
+    func dismissActiveFieldEditor() {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return }
+        _ = makeFirstResponder(nil)
+    }
+
+    private func dismissFieldEditorIfClickedOutside(at windowPoint: NSPoint) {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return }
+        let ownerView = (editor.delegate as? NSView) ?? editor
+        let localPoint = ownerView.convert(windowPoint, from: nil)
+        guard !ownerView.bounds.insetBy(dx: -2, dy: -2).contains(localPoint) else { return }
+        _ = makeFirstResponder(nil)
+    }
+
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         if let field = responder as? NSTextField, field.isEditable,
            !Self.allowsTextFocus(field, for: NSApp.currentEvent) {

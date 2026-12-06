@@ -154,7 +154,7 @@ struct IslandCompactTimerCard: View {
             TextField(
                 "",
                 text: goalBinding,
-                prompt: Text("Timer")
+                prompt: Text("Focus")
                     .foregroundStyle(.white.opacity(titleFocused ? 0.36 : 0.92))
             )
             .textFieldStyle(.plain)

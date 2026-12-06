@@ -8,7 +8,7 @@ enum IslandModuleCatalog {
               systemImage: "tray.full", order: 0),
         .init(id: .folders, title: String(localized: "Quick Access"),
               systemImage: "folder", order: 1),
-        .init(id: .timer, title: String(localized: "Timer"),
+        .init(id: .timer, title: String(localized: "Focus"),
               systemImage: "timer", order: 2),
         .init(id: .system, title: String(localized: "System Status"),
               systemImage: "gauge.with.dots.needle.67percent", order: 3),
