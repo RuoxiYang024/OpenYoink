@@ -116,10 +116,10 @@ struct IslandCompactTimerCard: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onAppear {
-            syncMinutes(timerStore.mode.defaultMinutes)
+            syncMinutes(timerStore.configuredMinutes(for: timerStore.mode), persist: false)
         }
         .onChange(of: timerStore.mode) { _, mode in
-            syncMinutes(mode.defaultMinutes)
+            syncMinutes(timerStore.configuredMinutes(for: mode), persist: false)
             if mode != .focus && titleFocused {
                 titleFocused = false
                 resignTimerFieldEditor()
@@ -297,7 +297,9 @@ struct IslandCompactTimerCard: View {
                             return
                         }
                         if let parsed = Int(sanitized), parsed > 0 {
-                            customMinutes = min(IslandTimerMinutesParser.maximum, parsed)
+                            let clamped = min(IslandTimerMinutesParser.maximum, parsed)
+                            customMinutes = clamped
+                            timerStore.setConfiguredMinutes(clamped, for: timerStore.mode)
                         }
                     }
                     .onSubmit { startTimer() }
@@ -422,11 +424,14 @@ struct IslandCompactTimerCard: View {
         IslandTimerMinutesParser.parsed(minutesText, fallback: customMinutes)
     }
 
-    private func syncMinutes(_ minutes: Int) {
+    private func syncMinutes(_ minutes: Int, persist: Bool = true) {
         let clamped = min(IslandTimerMinutesParser.maximum,
                           max(IslandTimerMinutesParser.minimum, minutes))
         customMinutes = clamped
         minutesText = "\(clamped)"
+        if persist {
+            timerStore.setConfiguredMinutes(clamped, for: timerStore.mode)
+        }
     }
 
     private func commitMinutesField() {

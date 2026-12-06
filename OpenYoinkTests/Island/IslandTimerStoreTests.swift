@@ -116,6 +116,42 @@ final class IslandTimerStoreTests: XCTestCase {
         XCTAssertEqual(IslandTimerMinutesParser.parsed("500", fallback: 25), 360)
     }
 
+    func testConfiguredMinutesPersistSeparatelyForFocusAndBreak() throws {
+        let (defaults, name) = try suite()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let first = IslandTimerStore(defaults: defaults)
+        XCTAssertEqual(first.configuredMinutes(for: .focus), 25)
+        XCTAssertEqual(first.configuredMinutes(for: .rest), 10)
+
+        first.setConfiguredMinutes(42, for: .focus)
+        first.setConfiguredMinutes(7, for: .rest)
+        XCTAssertEqual(first.configuredMinutes(for: .focus), 42)
+        XCTAssertEqual(first.configuredMinutes(for: .rest), 7)
+
+        let restored = IslandTimerStore(defaults: defaults)
+        XCTAssertEqual(restored.configuredMinutes(for: .focus), 42)
+        XCTAssertEqual(restored.configuredMinutes(for: .rest), 7)
+
+        restored.setConfiguredMinutes(0, for: .focus)
+        restored.setConfiguredMinutes(999, for: .rest)
+        XCTAssertEqual(restored.configuredMinutes(for: .focus), 1)
+        XCTAssertEqual(restored.configuredMinutes(for: .rest), 360)
+    }
+
+    func testLegacyConfigurationWithoutSavedMinutesFallsBackToDefaults() throws {
+        let (defaults, name) = try suite()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let legacyJSON = try XCTUnwrap(#"{"mode":"shortBreak","goal":"draft"}"#.data(using: .utf8))
+        defaults.set(legacyJSON, forKey: "OpenYoink.islandTimerConfiguration")
+
+        let restored = IslandTimerStore(defaults: defaults)
+        XCTAssertEqual(restored.mode, .rest)
+        XCTAssertEqual(restored.goal, "draft")
+        XCTAssertEqual(restored.configuredMinutes(for: .focus), 25)
+        XCTAssertEqual(restored.configuredMinutes(for: .rest), 10)
+    }
+
     func testRunningTimerKeepsItsSelectedMode() throws {
         let (defaults, name) = try suite()
         defer { defaults.removePersistentDomain(forName: name) }

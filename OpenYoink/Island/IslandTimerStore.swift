@@ -64,6 +64,8 @@ final class IslandTimerStore: IslandModule {
     private struct PersistedConfiguration: Codable {
         var mode: Mode
         var goal: String
+        var focusMinutes: Int?
+        var breakMinutes: Int?
     }
 
     let descriptor = IslandModuleCatalog.descriptor(for: .timer)
@@ -79,6 +81,8 @@ final class IslandTimerStore: IslandModule {
     private(set) var tick = 0
     private(set) var mode: Mode = .focus
     private(set) var goal = ""
+    private(set) var focusMinutes: Int = Mode.focus.defaultMinutes
+    private(set) var breakMinutes: Int = Mode.rest.defaultMinutes
     var onActivity: (@MainActor (IslandActivity?) -> Void)?
     var onStateChange: (@MainActor () -> Void)?
 
@@ -106,7 +110,28 @@ final class IslandTimerStore: IslandModule {
         onActivity?(nil)
     }
 
+    func configuredMinutes(for mode: Mode) -> Int {
+        switch mode {
+        case .focus: focusMinutes
+        case .rest: breakMinutes
+        }
+    }
+
+    func setConfiguredMinutes(_ minutes: Int, for mode: Mode? = nil) {
+        let targetMode = mode ?? self.mode
+        let clamped = min(IslandTimerMinutesParser.maximum,
+                          max(IslandTimerMinutesParser.minimum, minutes))
+        guard configuredMinutes(for: targetMode) != clamped else { return }
+        switch targetMode {
+        case .focus: focusMinutes = clamped
+        case .rest: breakMinutes = clamped
+        }
+        persistConfiguration()
+        onStateChange?()
+    }
+
     func start(minutes: Double) {
+        setConfiguredMinutes(Int(minutes.rounded()), for: mode)
         start(duration: max(1, minutes * 60))
     }
 
@@ -270,7 +295,12 @@ final class IslandTimerStore: IslandModule {
     }
 
     private func persistConfiguration() {
-        let value = PersistedConfiguration(mode: mode, goal: goal)
+        let value = PersistedConfiguration(
+            mode: mode,
+            goal: goal,
+            focusMinutes: focusMinutes,
+            breakMinutes: breakMinutes
+        )
         guard let data = try? JSONEncoder().encode(value) else { return }
         defaults.set(data, forKey: Self.configurationKey)
     }
@@ -281,6 +311,14 @@ final class IslandTimerStore: IslandModule {
                                                      from: data) else { return }
         mode = value.mode
         goal = String(value.goal.prefix(80))
+        if let savedFocus = value.focusMinutes {
+            focusMinutes = min(IslandTimerMinutesParser.maximum,
+                               max(IslandTimerMinutesParser.minimum, savedFocus))
+        }
+        if let savedBreak = value.breakMinutes {
+            breakMinutes = min(IslandTimerMinutesParser.maximum,
+                               max(IslandTimerMinutesParser.minimum, savedBreak))
+        }
     }
 
     private func persist() {
