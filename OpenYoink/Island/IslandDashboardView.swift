@@ -12,7 +12,10 @@ struct IslandDashboardView: View {
     private var hasSystem: Bool { registry.isEnabled(.system) }
     private var hasFolders: Bool { registry.isEnabled(.folders) }
     private var hasTimer: Bool { registry.isEnabled(.timer) }
-    private var hasMiddle: Bool { hasFolders || hasTimer }
+    private var middleHeight: CGFloat {
+        IslandGeometryResolver.middleZoneHeight(hasFolders: hasFolders, hasTimer: hasTimer)
+    }
+    private var hasMiddle: Bool { middleHeight > 0 }
     private var hasShelf: Bool { registry.isEnabled(.shelf) }
 
     private var showsShelfDrawer: Bool {
@@ -38,7 +41,7 @@ struct IslandDashboardView: View {
 
             if hasMiddle {
                 middleZone
-                    .frame(height: IslandGeometryResolver.middleZoneHeight, alignment: .top)
+                    .frame(height: middleHeight, alignment: .top)
                     .clipped()
             }
 
@@ -52,6 +55,7 @@ struct IslandDashboardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: showsShelfDrawer)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: coordinator.isSystemDetailsExpanded)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasTimer)
     }
 
     @ViewBuilder
@@ -60,11 +64,12 @@ struct IslandDashboardView: View {
             GeometryReader { proxy in
                 let spacing: CGFloat = 12
                 let available = max(0, proxy.size.width - spacing)
-                let leftWidth = (available * 0.54).rounded(.down)
+                let leftWidth = (available * 0.5).rounded(.down)
                 let rightWidth = max(0, available - leftWidth)
                 HStack(alignment: .top, spacing: spacing) {
                     FavoriteFoldersModuleView(
                         isCompact: true,
+                        usesWideGrid: false,
                         onInteract: { coordinator.focusedZone = .folders }
                     )
                     .frame(width: leftWidth, height: proxy.size.height, alignment: .top)
@@ -78,6 +83,7 @@ struct IslandDashboardView: View {
         } else if hasFolders {
             FavoriteFoldersModuleView(
                 isCompact: true,
+                usesWideGrid: true,
                 onInteract: { coordinator.focusedZone = .folders }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -80,6 +80,7 @@ final class IslandModules {
             if activity?.priority == .timerFinished,
                let self,
                self.settings.islandEnabled,
+               self.islandModuleRegistry.isEnabled(.timer),
                self.islandActivityCoordinator.surfaceState != .pinned {
                 self.islandActivityCoordinator.show(module: .timer)
             }

@@ -316,7 +316,7 @@ struct IslandRootView: View {
             if transferStore.hasVisibleActivity && !reduceMotion {
                 ProgressView()
                     .controlSize(.mini)
-            } else if case .running = timerStore.state {
+            } else if registry.isEnabled(.timer), case .running = timerStore.state {
                 Text(timerStore.formattedRemaining)
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .lineLimit(1)

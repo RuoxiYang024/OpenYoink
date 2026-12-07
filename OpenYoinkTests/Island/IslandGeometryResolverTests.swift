@@ -201,6 +201,28 @@ final class IslandGeometryResolverTests: XCTestCase {
         XCTAssertEqual(withShelf.expandedFrame.maxY, screen.frame.maxY)
     }
 
+    @MainActor
+    func testMiddleZoneHeightAndColumnsAdaptWhenFocusIsDisabled() {
+        XCTAssertEqual(
+            IslandGeometryResolver.middleZoneHeight(hasFolders: true, hasTimer: true),
+            IslandGeometryResolver.middleZoneHeight
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.middleZoneHeight(hasFolders: false, hasTimer: true),
+            IslandGeometryResolver.middleZoneHeight
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.middleZoneHeight(hasFolders: true, hasTimer: false),
+            IslandGeometryResolver.shelfDrawerExtraHeight
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.middleZoneHeight(hasFolders: false, hasTimer: false),
+            0
+        )
+        XCTAssertEqual(FavoriteFoldersModuleView.columnCount(usesWideGrid: false), 2)
+        XCTAssertEqual(FavoriteFoldersModuleView.columnCount(usesWideGrid: true), 3)
+    }
+
     func testKeepExpandedFrameBridgesMenuBarStripAboveFloatingPanel() {
         let screen = IslandGeometryResolver.ScreenGeometry(
             frame: CGRect(x: 0, y: 0, width: 1440, height: 900),

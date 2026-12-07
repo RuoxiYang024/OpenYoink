@@ -157,11 +157,14 @@ final class ShelfKeyboardRouter {
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         guard modifiers.isEmpty else { return false }
+        let columnCount = FavoriteFoldersModuleView.columnCount(
+            usesWideGrid: !settings.isIslandModuleEnabled(.timer)
+        )
         switch event.keyCode {
         case 123: return favoriteFoldersStore.selectRelative(delta: -1)
         case 124: return favoriteFoldersStore.selectRelative(delta: 1)
-        case 125: return favoriteFoldersStore.selectRelative(delta: 2)
-        case 126: return favoriteFoldersStore.selectRelative(delta: -2)
+        case 125: return favoriteFoldersStore.selectRelative(delta: columnCount)
+        case 126: return favoriteFoldersStore.selectRelative(delta: -columnCount)
         case 36, 76:
             guard favoriteFoldersStore.openSelected() else { return false }
             collapseIsland(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)

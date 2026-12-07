@@ -363,8 +363,13 @@ final class IslandSurfaceController: NSObject {
         }
 
         let hasSystem = islandModuleRegistry.isEnabled(.system)
-        let hasMiddle = islandModuleRegistry.isEnabled(.folders)
-            || islandModuleRegistry.isEnabled(.timer)
+        let hasFolders = islandModuleRegistry.isEnabled(.folders)
+        let hasTimer = islandModuleRegistry.isEnabled(.timer)
+        let middleHeight = IslandGeometryResolver.middleZoneHeight(
+            hasFolders: hasFolders,
+            hasTimer: hasTimer
+        )
+        let hasMiddle = middleHeight > 0
         let hasShelf = islandModuleRegistry.isEnabled(.shelf)
         let showsShelfDrawer = hasShelf && (
             !shelfStore.items.isEmpty
@@ -381,7 +386,7 @@ final class IslandSurfaceController: NSObject {
             sections.append(systemHeight)
         }
         if hasMiddle {
-            sections.append(IslandGeometryResolver.middleZoneHeight)
+            sections.append(middleHeight)
         }
         if showsShelfDrawer {
             sections.append(IslandGeometryResolver.shelfDrawerExtraHeight)

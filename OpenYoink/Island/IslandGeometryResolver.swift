@@ -148,6 +148,14 @@ enum IslandGeometryResolver {
     static let shelfDrawerExtraHeight: CGFloat = 192
     static let maximumExpandedHeightFraction: CGFloat = 0.86
 
+    /// Matches Quick Access to the Shelf drawer height when Focus is disabled,
+    /// while keeping the taller middle zone whenever Focus is visible.
+    static func middleZoneHeight(hasFolders: Bool, hasTimer: Bool) -> CGFloat {
+        if hasTimer { return middleZoneHeight }
+        if hasFolders { return shelfDrawerExtraHeight }
+        return 0
+    }
+
     /// Chooses the screen under the pointer/drag and falls back to the first
     /// remaining screen after a display is unplugged. Keeping this selection
     /// pure makes negative-coordinate and hot-unplug behavior deterministic.

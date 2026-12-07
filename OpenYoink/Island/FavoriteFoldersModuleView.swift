@@ -3,7 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct FavoriteFoldersModuleView: View {
+    static func columnCount(usesWideGrid: Bool) -> Int {
+        usesWideGrid ? 3 : 2
+    }
+
     var isCompact = false
+    var usesWideGrid = false
     var onInteract: (() -> Void)?
 
     @Environment(FavoriteFoldersStore.self) private var store
@@ -19,10 +24,10 @@ struct FavoriteFoldersModuleView: View {
     private var columns: [GridItem] {
         let minimum: CGFloat = isCompact ? 112 : 120
         let spacing: CGFloat = 8
-        return [
-            GridItem(.flexible(minimum: minimum), spacing: spacing),
-            GridItem(.flexible(minimum: minimum), spacing: spacing),
-        ]
+        return Array(
+            repeating: GridItem(.flexible(minimum: minimum), spacing: spacing),
+            count: Self.columnCount(usesWideGrid: usesWideGrid)
+        )
     }
 
     var body: some View {
