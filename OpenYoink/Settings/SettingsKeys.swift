@@ -17,6 +17,7 @@ enum SettingsKeys {
     static let islandDragApproachEnabled = prefix + "islandDragApproachEnabled"
     static let islandTimerEnabled = prefix + "islandTimerEnabled"
     static let systemExitIPProbeEnabled = prefix + "systemExitIPProbeEnabled"
+    static let islandDisplayStyle = prefix + "islandDisplayStyle"
     static let islandFloatingIdleStyle = prefix + "islandFloatingIdleStyle"
     static let islandModuleConfiguration = prefix + "islandModuleConfiguration"
     static let islandModuleConfigurationCorruptBackup =
@@ -63,6 +64,7 @@ enum SettingsKeys {
             islandDragApproachEnabled: true,
             islandTimerEnabled: true,
             systemExitIPProbeEnabled: true,
+            islandDisplayStyle: IslandDisplayStyle.automatic.rawValue,
             islandFloatingIdleStyle: IslandFloatingIdleStyle.dot.rawValue,
             shelfWidth: 320.0,
             shelfEdgeOffset: 0.5,

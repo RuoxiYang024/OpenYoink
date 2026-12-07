@@ -527,6 +527,26 @@ actor SystemStatusSampler: SystemStatusProviding {
         }
     }
 
+    private static let machTimebase: mach_timebase_info_data_t = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        if info.denom == 0 {
+            info.numer = 1
+            info.denom = 1
+        }
+        return info
+    }()
+
+    /// Converts Mach absolute time ticks (24 MHz on Apple Silicon) to nanoseconds
+    /// without overflowing `UInt64` for long-running processes.
+    private static func machTicksToNanoseconds(_ ticks: UInt64) -> UInt64 {
+        let numer = UInt64(machTimebase.numer)
+        let denom = UInt64(machTimebase.denom)
+        guard numer != denom else { return ticks }
+        let (quotient, remainder) = ticks.quotientAndRemainder(dividingBy: denom)
+        return quotient &* numer &+ (remainder &* numer) / denom
+    }
+
     private func readTopApplications(
         _ workspace: WorkspaceSnapshot,
         at date: Date
@@ -587,8 +607,15 @@ actor SystemStatusSampler: SystemStatusProviding {
             guard memoryBytes > 0 else { continue }
 
             let cpuUsage: Double?
-            if hasTaskInfo {
-                let cpuNanoseconds = taskInfo.pti_total_user &+ taskInfo.pti_total_system
+            let rawCPUTicks: UInt64? = if hasRUsage {
+                rusage.ri_user_time &+ rusage.ri_system_time
+            } else if hasTaskInfo {
+                taskInfo.pti_total_user &+ taskInfo.pti_total_system
+            } else {
+                nil
+            }
+            if let rawCPUTicks {
+                let cpuNanoseconds = Self.machTicksToNanoseconds(rawCPUTicks)
                 nextCounters[pid] = .init(cpuNanoseconds: cpuNanoseconds, sampledAt: date)
                 if let previous = previousProcessCounters[pid] {
                     cpuUsage = Double(SystemMetricMath.wrappingDelta(

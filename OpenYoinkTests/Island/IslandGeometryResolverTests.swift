@@ -307,6 +307,40 @@ final class IslandGeometryResolverTests: XCTestCase {
         ))
     }
 
+    func testNotchDisplayStyleOnNonNotchScreenAttachesFlushToTopEdgeWithoutCameraClearance() {
+        let externalScreen = geometry(x: 0, width: 1920, height: 1080)
+        let layout = IslandGeometryResolver.resolve(
+            screen: externalScreen,
+            displayStyle: .notch
+        )
+        XCTAssertFalse(layout.hasPhysicalNotch)
+        XCTAssertTrue(layout.attachedToScreenTop)
+        XCTAssertEqual(layout.cameraHousingFrame, .zero)
+        XCTAssertEqual(layout.compactFrame.maxY, externalScreen.frame.maxY)
+        XCTAssertEqual(layout.expandedFrame.maxY, externalScreen.frame.maxY)
+        XCTAssertEqual(layout.floatingDotFrame.maxY, externalScreen.frame.maxY)
+        XCTAssertEqual(layout.expandedFrame.midX, externalScreen.frame.midX, accuracy: 1)
+    }
+
+    func testFloatingDisplayStyleOnNotchedScreenDetachesBelowMenuBar() {
+        let notchScreen = IslandGeometryResolver.ScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 944),
+            safeAreaTop: 38,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 944, width: 645, height: 38),
+            auxiliaryTopRightArea: CGRect(x: 867, y: 944, width: 645, height: 38)
+        )
+        let layout = IslandGeometryResolver.resolve(
+            screen: notchScreen,
+            displayStyle: .floating
+        )
+        XCTAssertFalse(layout.hasPhysicalNotch)
+        XCTAssertFalse(layout.attachedToScreenTop)
+        XCTAssertEqual(layout.cameraHousingFrame, .zero)
+        XCTAssertEqual(layout.compactFrame.maxY, notchScreen.visibleFrame.maxY - 8)
+        XCTAssertEqual(layout.expandedFrame.maxY, notchScreen.visibleFrame.maxY - 8)
+    }
+
     private func geometry(x: CGFloat, width: CGFloat,
                           height: CGFloat) -> IslandGeometryResolver.ScreenGeometry {
         .init(frame: CGRect(x: x, y: 0, width: width, height: height),

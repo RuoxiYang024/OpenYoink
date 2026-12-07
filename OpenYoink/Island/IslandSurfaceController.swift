@@ -359,14 +359,10 @@ final class IslandSurfaceController: NSObject {
     private func preferredExpandedHeight(
         for screen: IslandGeometryResolver.ScreenGeometry
     ) -> CGFloat {
-        let notchWidth = max(
-            0,
-            screen.frame.width - screen.auxiliaryTopLeftArea.width - screen.auxiliaryTopRightArea.width
+        let hasNotch = IslandGeometryResolver.hasPhysicalNotch(
+            screen: screen,
+            displayStyle: settings.islandDisplayStyle
         )
-        let hasNotch = screen.safeAreaTop >= 20
-            && !screen.auxiliaryTopLeftArea.isEmpty
-            && !screen.auxiliaryTopRightArea.isEmpty
-            && notchWidth >= 40
         let topInset: CGFloat = hasNotch ? screen.safeAreaTop + 8 : 14
         let bottomInset: CGFloat = 14
 
@@ -403,7 +399,8 @@ final class IslandSurfaceController: NSObject {
         }
         return IslandGeometryResolver.resolve(
             screen: geometry,
-            preferredExpandedHeight: preferredExpandedHeight(for: geometry)
+            preferredExpandedHeight: preferredExpandedHeight(for: geometry),
+            displayStyle: settings.islandDisplayStyle
         )
     }
 

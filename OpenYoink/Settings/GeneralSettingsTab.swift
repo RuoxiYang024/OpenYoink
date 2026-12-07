@@ -110,7 +110,15 @@ struct GeneralSettingsTab: View {
                 Toggle("Enable OpenYoink Island", isOn: $settings.islandEnabled)
 
                 if settings.islandEnabled {
-                    Text("Island uses the built-in camera housing when available. Displays without a notch use a floating pill below the menu bar.")
+                    Picker("Island style", selection: $settings.islandDisplayStyle) {
+                        Text("Automatic (Match Display)").tag(IslandDisplayStyle.automatic)
+                        Text("Notch (Top-Attached)").tag(IslandDisplayStyle.notch)
+                        Text("Floating (Below Menu Bar)").tag(IslandDisplayStyle.floating)
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("settings.islandDisplayStyle")
+
+                    Text(islandStyleDescription)
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -249,6 +257,17 @@ struct GeneralSettingsTab: View {
             return false
         }
         return !islandScreens.contains(where: { $0.id == id })
+    }
+
+    private var islandStyleDescription: String {
+        switch settings.islandDisplayStyle {
+        case .automatic:
+            String(localized: "Matches the active display: attached to the top edge on notched Macs, floating below the menu bar otherwise.")
+        case .notch:
+            String(localized: "Always extends seamlessly from the very top edge of the screen with inward notch corners, even on non-notch displays.")
+        case .floating:
+            String(localized: "Always appears as a floating rounded card below the menu bar, even on displays with a physical notch.")
+        }
     }
 
     private var islandDisplayDescription: String {

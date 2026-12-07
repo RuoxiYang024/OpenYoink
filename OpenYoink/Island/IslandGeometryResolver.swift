@@ -1,5 +1,17 @@
 import AppKit
 
+/// Controls whether the Island anchors flush to the top edge of the display
+/// (notch style, with inward top ears) or floats as a rounded card below the
+/// menu bar.
+enum IslandDisplayStyle: String, CaseIterable, Sendable {
+    /// Follow the display hardware: top-attached on notched screens, floating otherwise.
+    case automatic
+    /// Always anchor flush to the top edge of the display and unfurl downward.
+    case notch
+    /// Always float below the menu bar as a rounded capsule/card.
+    case floating
+}
+
 /// What the floating (no-notch) Island shows while it is collapsed and nothing
 /// urgent is happening. A physical notch is always drawn as is: it never
 /// covers usable screen space.
@@ -45,12 +57,35 @@ enum IslandGeometryResolver {
 
     struct Layout: Equatable, Sendable {
         var hasPhysicalNotch: Bool
+        /// Whether the Island visually fuses with the top physical edge of the
+        /// display (`screen.frame.maxY`) using inward top ears. True on notched
+        /// displays in automatic/notch style, and on non-notch displays when
+        /// the user selects notch (top-attached) style.
+        var attachedToScreenTop: Bool
         var cameraHousingFrame: CGRect
         var compactFrame: CGRect
         var expandedFrame: CGRect
         var activationFrame: CGRect
         /// The full screen, so the floating Island can reveal from its top edge.
         var screenFrame: CGRect = .zero
+
+        init(
+            hasPhysicalNotch: Bool,
+            attachedToScreenTop: Bool? = nil,
+            cameraHousingFrame: CGRect,
+            compactFrame: CGRect,
+            expandedFrame: CGRect,
+            activationFrame: CGRect,
+            screenFrame: CGRect = .zero
+        ) {
+            self.hasPhysicalNotch = hasPhysicalNotch
+            self.attachedToScreenTop = attachedToScreenTop ?? hasPhysicalNotch
+            self.cameraHousingFrame = cameraHousingFrame
+            self.compactFrame = compactFrame
+            self.expandedFrame = expandedFrame
+            self.activationFrame = activationFrame
+            self.screenFrame = screenFrame
+        }
 
         /// Window frame for the idle dot: centred on the pill's top edge. The
         /// hit area is larger than the drawn dot so it stays easy to point at.
@@ -209,22 +244,45 @@ enum IslandGeometryResolver {
         return sections.reduce(0, +) + gaps
     }
 
+    /// Whether `screen` has a physical camera notch that the Island must wrap
+    /// around under the selected display style.
+    static func hasPhysicalNotch(
+        screen: ScreenGeometry,
+        displayStyle: IslandDisplayStyle = .automatic
+    ) -> Bool {
+        guard displayStyle != .floating else { return false }
+        let left = screen.auxiliaryTopLeftArea
+        let right = screen.auxiliaryTopRightArea
+        let notchWidth = max(0, screen.frame.width - left.width - right.width)
+        let notchHeight = max(0, screen.safeAreaTop)
+        return notchHeight >= 20
+            && !left.isEmpty
+            && !right.isEmpty
+            && notchWidth >= 40
+    }
+
     /// Chooses the screen under the pointer/drag and falls back to the first
     /// remaining screen after a display is unplugged. Keeping this selection
     /// pure makes negative-coordinate and hot-unplug behavior deterministic.
     static func resolve(
         at point: CGPoint,
         screens: [ScreenGeometry],
-        preferredExpandedHeight: CGFloat = expandedPreferredHeight
+        preferredExpandedHeight: CGFloat = expandedPreferredHeight,
+        displayStyle: IslandDisplayStyle = .automatic
     ) -> Layout? {
         guard let screen = screens.first(where: { $0.frame.contains(point) })
                 ?? screens.first else { return nil }
-        return resolve(screen: screen, preferredExpandedHeight: preferredExpandedHeight)
+        return resolve(
+            screen: screen,
+            preferredExpandedHeight: preferredExpandedHeight,
+            displayStyle: displayStyle
+        )
     }
 
     static func resolve(
         screen: ScreenGeometry,
-        preferredExpandedHeight: CGFloat = expandedPreferredHeight
+        preferredExpandedHeight: CGFloat = expandedPreferredHeight,
+        displayStyle: IslandDisplayStyle = .automatic
     ) -> Layout {
         let left = screen.auxiliaryTopLeftArea
         let right = screen.auxiliaryTopRightArea
@@ -233,10 +291,12 @@ enum IslandGeometryResolver {
         // subtracting minX/maxX can place the housing on the wrong display.
         let notchWidth = max(0, screen.frame.width - left.width - right.width)
         let notchHeight = max(0, screen.safeAreaTop)
-        let hasNotch = notchHeight >= 20
-            && !left.isEmpty
-            && !right.isEmpty
-            && notchWidth >= 40
+        let hasNotch = hasPhysicalNotch(screen: screen, displayStyle: displayStyle)
+        let attachedToScreenTop: Bool = switch displayStyle {
+        case .automatic: hasNotch
+        case .notch: true
+        case .floating: false
+        }
 
         let housing: CGRect
         let compact: CGRect
@@ -255,6 +315,18 @@ enum IslandGeometryResolver {
                              height: compactHeight)
             topAnchor = screen.frame.maxY
             horizontalAnchor = housing.midX
+        } else if attachedToScreenTop {
+            // Non-notch screen in Notch (top-attached) style: fuse flush to
+            // screen.frame.maxY with no wasted physical camera clearance.
+            housing = .zero
+            let menuBarHeight = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
+            let compactHeight = min(34, max(26, menuBarHeight))
+            compact = CGRect(x: screen.frame.midX - floatingCompactSize.width / 2,
+                             y: screen.frame.maxY - compactHeight,
+                             width: floatingCompactSize.width,
+                             height: compactHeight)
+            topAnchor = screen.frame.maxY
+            horizontalAnchor = screen.frame.midX
         } else {
             housing = .zero
             compact = CGRect(x: screen.visibleFrame.midX - floatingCompactSize.width / 2,
@@ -282,6 +354,7 @@ enum IslandGeometryResolver {
                                 width: activationWidth,
                                 height: activationHeight + 4)
         return Layout(hasPhysicalNotch: hasNotch,
+                      attachedToScreenTop: attachedToScreenTop,
                       cameraHousingFrame: housing,
                       // NSPanel rounds half-point window origins to whole
                       // points, even on Retina displays. Auxiliary notch

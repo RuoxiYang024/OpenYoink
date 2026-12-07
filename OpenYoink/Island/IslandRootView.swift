@@ -37,14 +37,14 @@ struct IslandRootView: View {
                                 opacity: 0.82,
                                 collapsedWidth: collapsedSurfaceWidth,
                                 collapsedHeight: collapsedSurfaceHeight,
-                                attachedToScreenTop: hasPhysicalNotch
+                                attachedToScreenTop: attachedToScreenTop
                             ),
                             identity: IslandSurfaceRevealModifier(
                                 progress: 1,
                                 opacity: 1,
                                 collapsedWidth: collapsedSurfaceWidth,
                                 collapsedHeight: collapsedSurfaceHeight,
-                                attachedToScreenTop: hasPhysicalNotch
+                                attachedToScreenTop: attachedToScreenTop
                             )
                         ),
                         removal: .modifier(
@@ -53,14 +53,14 @@ struct IslandRootView: View {
                                 opacity: 0,
                                 collapsedWidth: collapsedSurfaceWidth,
                                 collapsedHeight: collapsedSurfaceHeight,
-                                attachedToScreenTop: hasPhysicalNotch
+                                attachedToScreenTop: attachedToScreenTop
                             ),
                             identity: IslandSurfaceRevealModifier(
                                 progress: 1,
                                 opacity: 1,
                                 collapsedWidth: collapsedSurfaceWidth,
                                 collapsedHeight: collapsedSurfaceHeight,
-                                attachedToScreenTop: hasPhysicalNotch
+                                attachedToScreenTop: attachedToScreenTop
                             )
                         )
                     ))
@@ -232,7 +232,7 @@ struct IslandRootView: View {
                         Spacer(minLength: 4)
                         compactTrailing
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, attachedToScreenTop ? 14 : 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -248,14 +248,14 @@ struct IslandRootView: View {
         .background {
             if !hasPhysicalNotch {
                 compactSurfaceShape
-                    .fill(Color.black.opacity(0.94))
+                    .fill(attachedToScreenTop ? Color.black : Color.black.opacity(0.94))
             }
         }
         .overlay {
-            if !hasPhysicalNotch && compactIsHighlighted {
+            if !attachedToScreenTop && compactIsHighlighted {
                 compactSurfaceShape
                     .strokeBorder(Color.accentColor.opacity(0.55), lineWidth: 1)
-            } else if !hasPhysicalNotch {
+            } else if !attachedToScreenTop {
                 compactSurfaceShape
                     .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
             }
@@ -400,17 +400,17 @@ struct IslandRootView: View {
             .clipShape(expandedSurfaceShape)
         }
         .overlay {
-            if !hasPhysicalNotch {
+            if !attachedToScreenTop {
                 expandedSurfaceShape
                     .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
             }
         }
-        // A physical notch is attached to the display rather than floating
-        // above it, so an elevation shadow reads as a translucent rectangle.
-        // Keep elevation only for the fallback pill on displays without a notch.
-        .shadow(color: hasPhysicalNotch ? .clear : .black.opacity(0.30),
-                radius: hasPhysicalNotch ? 0 : 16,
-                y: hasPhysicalNotch ? 0 : 8)
+        // Screen-top-attached surfaces fuse directly with the display bezel, so
+        // an elevation shadow reads as a translucent rectangle. Keep elevation
+        // only when floating below the menu bar.
+        .shadow(color: attachedToScreenTop ? .clear : .black.opacity(0.30),
+                radius: attachedToScreenTop ? 0 : 16,
+                y: attachedToScreenTop ? 0 : 8)
         .contextMenu {
             Button("Settings…") {
                 openSettings()
@@ -443,16 +443,20 @@ struct IslandRootView: View {
         coordinator.currentLayout?.hasPhysicalNotch == true
     }
 
+    private var attachedToScreenTop: Bool {
+        coordinator.currentLayout?.attachedToScreenTop ?? hasPhysicalNotch
+    }
+
     private var compactIsHighlighted: Bool {
         isCompactHovering || coordinator.isPointerHovering
     }
 
     private var compactSurfaceShape: IslandSurfaceShape {
-        IslandSurfaceShape(attachedToScreenTop: hasPhysicalNotch, cornerRadius: 13)
+        IslandSurfaceShape(attachedToScreenTop: attachedToScreenTop, cornerRadius: attachedToScreenTop ? 12 : 13)
     }
 
     private var expandedSurfaceShape: IslandSurfaceShape {
-        IslandSurfaceShape(attachedToScreenTop: hasPhysicalNotch, cornerRadius: 26)
+        IslandSurfaceShape(attachedToScreenTop: attachedToScreenTop, cornerRadius: 26)
     }
 
     private func openSettings() {

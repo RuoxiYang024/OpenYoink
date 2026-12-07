@@ -195,14 +195,16 @@ struct IslandCompactSystemBar: View {
                         systemImage: "cpu",
                         label: "CPU",
                         value: SystemStatusFormatting.percent(snapshot.cpuUsage, compact: true),
-                        severity: .normal
+                        severity: .normal,
+                        flexible: false
                     )
                     barDivider
                     compactMetric(
                         systemImage: "memorychip",
                         label: "Memory",
                         value: SystemStatusFormatting.memoryPercent(snapshot),
-                        severity: snapshot.memorySeverity
+                        severity: snapshot.memorySeverity,
+                        flexible: false
                     )
                     barDivider
                     if settings.systemExitIPProbeEnabled {
@@ -211,16 +213,17 @@ struct IslandCompactSystemBar: View {
                             label: nil,
                             value: SystemStatusFormatting.exitIPCompact(exitIPService.state),
                             severity: .normal,
-                            monospaced: false
+                            monospaced: false,
+                            flexible: true
                         )
-                        .layoutPriority(1)
                         .help(Text(SystemStatusFormatting.exitIPDetail(exitIPService.state) ?? ""))
                     } else {
                         compactMetric(
                             systemImage: "network",
                             label: nil,
                             value: SystemStatusFormatting.networkDownload(snapshot, compact: true),
-                            severity: .normal
+                            severity: .normal,
+                            flexible: true
                         )
                     }
                     barDivider
@@ -228,7 +231,8 @@ struct IslandCompactSystemBar: View {
                         systemImage: "internaldrive",
                         label: nil,
                         value: SystemStatusFormatting.bytes(snapshot.diskAvailableBytes, compact: true),
-                        severity: snapshot.diskSeverity
+                        severity: snapshot.diskSeverity,
+                        flexible: false
                     )
 
                     if let thermalColor = snapshot.thermalSeverity.indicatorColor {
@@ -305,7 +309,8 @@ struct IslandCompactSystemBar: View {
         label: LocalizedStringKey?,
         value: String,
         severity: SystemMetricSeverity,
-        monospaced: Bool = true
+        monospaced: Bool = true,
+        flexible: Bool = false
     ) -> some View {
         let tint = severity.indicatorColor
         return HStack(spacing: 4) {
@@ -323,7 +328,8 @@ struct IslandCompactSystemBar: View {
                 .monospacedDigit()
                 .foregroundStyle(tint ?? Color.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .truncationMode(.tail)
+                .minimumScaleFactor(0.8)
             if let tint {
                 Circle()
                     .fill(tint)
@@ -331,7 +337,13 @@ struct IslandCompactSystemBar: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 6)
+        .frame(
+            minWidth: flexible ? 0 : nil,
+            maxWidth: flexible ? .infinity : nil
+        )
+        .fixedSize(horizontal: !flexible, vertical: false)
+        .layoutPriority(flexible ? 0 : 1)
     }
 
     private var expandedDetails: some View {
@@ -413,7 +425,7 @@ struct IslandCompactSystemBar: View {
                                         .foregroundStyle(.white.opacity(0.76))
                                         .frame(width: 58, alignment: .trailing)
                                 }
-                                .frame(height: 18)
+                                .frame(height: 20)
                             }
                         }
                     }

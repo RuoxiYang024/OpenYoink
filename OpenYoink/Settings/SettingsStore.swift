@@ -353,6 +353,12 @@ final class SettingsStore {
         didSet { save(systemExitIPProbeEnabled, forKey: SettingsKeys.systemExitIPProbeEnabled) }
     }
 
+    /// Controls whether the Island anchors flush to the top edge (notch style)
+    /// or floats below the menu bar.
+    var islandDisplayStyle: IslandDisplayStyle {
+        didSet { save(islandDisplayStyle.rawValue, forKey: SettingsKeys.islandDisplayStyle) }
+    }
+
     /// Displays without a notch: what the collapsed Island shows while idle,
     /// so the floating pill doesn't sit on top of other apps' toolbars.
     var islandFloatingIdleStyle: IslandFloatingIdleStyle {
@@ -618,6 +624,8 @@ final class SettingsStore {
         )
         let resolvedIslandTimerEnabled = defaults.bool(forKey: SettingsKeys.islandTimerEnabled)
         systemExitIPProbeEnabled = defaults.bool(forKey: SettingsKeys.systemExitIPProbeEnabled)
+        islandDisplayStyle = defaults.string(forKey: SettingsKeys.islandDisplayStyle)
+            .flatMap(IslandDisplayStyle.init(rawValue:)) ?? .automatic
         islandFloatingIdleStyle = defaults.string(forKey: SettingsKeys.islandFloatingIdleStyle)
             .flatMap(IslandFloatingIdleStyle.init(rawValue:)) ?? .dot
         islandModuleConfiguration = migration.resolveModules(
