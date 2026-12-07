@@ -65,11 +65,11 @@ enum ExitIPLocationFormatter {
     static func compactLabel(for location: ExitIPLocation) -> String {
         let isChinese = location.languageCode.lowercased().hasPrefix("zh")
         let country = normalizedCountry(location, isChinese: isChinese, compact: true)
+        let aliases = countryAliases(for: location, resolvedCountry: country)
         let subRegion = normalizedSubRegion(
             primary: location.region,
             fallback: location.city,
-            country: country,
-            rawCountry: location.country,
+            countryAliases: aliases,
             isChinese: isChinese
         )
         guard let subRegion, !subRegion.isEmpty else { return country }
@@ -81,15 +81,37 @@ enum ExitIPLocationFormatter {
         let isChinese = location.languageCode.lowercased().hasPrefix("zh")
         let country = normalizedCountry(location, isChinese: isChinese, compact: false)
         var parts = [country]
+        var seen = countryAliases(for: location, resolvedCountry: country)
         if let region = cleaned(location.region),
-           !isDuplicate(region, against: parts) {
+           !isDuplicate(region, against: seen) {
             parts.append(region)
+            seen.append(region)
         }
         if let city = cleaned(location.city),
-           !isDuplicate(city, against: parts) {
+           !isDuplicate(city, against: seen) {
             parts.append(city)
         }
         return parts.joined(separator: " · ")
+    }
+
+    private static func countryAliases(
+        for location: ExitIPLocation,
+        resolvedCountry: String
+    ) -> [String] {
+        var aliases = [resolvedCountry]
+        if let raw = cleaned(location.country) {
+            aliases.append(raw)
+        }
+        if let code = cleaned(location.countryCode)?.uppercased() {
+            aliases.append(code)
+            for localeID in ["en", "zh-Hans"] {
+                if let localized = Locale(identifier: localeID).localizedString(forRegionCode: code),
+                   !localized.isEmpty {
+                    aliases.append(localized)
+                }
+            }
+        }
+        return aliases
     }
 
     private static func normalizedCountry(
@@ -126,8 +148,7 @@ enum ExitIPLocationFormatter {
     private static func normalizedSubRegion(
         primary: String?,
         fallback: String?,
-        country: String,
-        rawCountry: String,
+        countryAliases: [String],
         isChinese: Bool
     ) -> String? {
         let rawCandidate = cleaned(primary) ?? cleaned(fallback)
@@ -135,7 +156,7 @@ enum ExitIPLocationFormatter {
         if isChinese {
             candidate = stripChineseAdminSuffix(candidate)
         }
-        if isDuplicate(candidate, against: [country, rawCountry]) {
+        if isDuplicate(candidate, against: countryAliases) {
             return nil
         }
         return candidate
