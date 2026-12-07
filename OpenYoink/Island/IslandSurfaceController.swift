@@ -4,8 +4,8 @@ import QuartzCore
 
 @MainActor
 final class IslandSurfaceController: NSObject {
-    private static let hoverRevealDelay: Duration = .milliseconds(50)
-    private static let hoverCollapseDelay: Duration = .milliseconds(220)
+    static let hoverRevealDelay: Duration = .seconds(1)
+    static let hoverCollapseDelay: Duration = .milliseconds(500)
     private static let idleDragProbeInterval: Duration = .milliseconds(200)
     private static let activeDragWatchInterval: Duration = .milliseconds(60)
     private static let dragReleaseGraceTicks = 3
@@ -704,6 +704,8 @@ final class IslandSurfaceController: NSObject {
         guard settings.islandEnabled else { return }
         switch event.mouse.type {
         case .leftMouseDown:
+            islandHoverTask?.cancel()
+            islandHoverTask = nil
             if !islandActivityCoordinator.surfaceState.isExpanded {
                 let layout = islandLayout(at: point)
                 let clickHit = layout.hasPhysicalNotch
@@ -727,6 +729,8 @@ final class IslandSurfaceController: NSObject {
             }
             if canAutoRevealForDrag { ensureDragWatchRunning() }
         case .leftMouseDragged:
+            islandHoverTask?.cancel()
+            islandHoverTask = nil
             if canAutoRevealForDrag {
                 evaluateDragApproach(at: point)
                 ensureDragWatchRunning()
@@ -787,6 +791,8 @@ final class IslandSurfaceController: NSObject {
                       self.settings.islandHoverRevealEnabled,
                       self.islandActivityCoordinator.canRevealOnHover,
                       !self.islandActivityCoordinator.surfaceState.isExpanded,
+                      !self.isLeftMouseButtonDown(),
+                      !self.isActiveDragObserved,
                       currentLayout.containsHoverActivationPoint(
                           currentPoint,
                           floatingPresentation: self.islandActivityCoordinator.floatingPresentation
