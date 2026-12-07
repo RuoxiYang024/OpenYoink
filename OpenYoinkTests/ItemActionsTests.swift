@@ -83,4 +83,42 @@ final class ItemActionsTests: XCTestCase {
         // Never for an unavailable item.
         XCTAssertFalse(ItemActions.canQuickLook(item(.file, path: "/tmp/a.txt", stale: true)))
     }
+
+    func testOpenReturnsFalseForUnopenableAndForwardsOpenerResult() {
+        let bookmarks = BookmarkService()
+        let tempFiles = TempFileService()
+        defer { bookmarks.stopAccessingAll() }
+
+        var openedURLs: [URL] = []
+        let acceptOpener: (URL) -> Bool = { url in
+            openedURLs.append(url)
+            return true
+        }
+        let rejectOpener: (URL) -> Bool = { _ in false }
+
+        XCTAssertFalse(ItemActions.open(
+            item(.stack, children: [item(.file, path: "/tmp/a.txt")]),
+            bookmarkService: bookmarks, tempFileService: tempFiles, opener: acceptOpener
+        ))
+        XCTAssertFalse(ItemActions.open(
+            item(.file, path: "/tmp/a.txt", stale: true),
+            bookmarkService: bookmarks, tempFileService: tempFiles, opener: acceptOpener
+        ))
+        XCTAssertFalse(ItemActions.open(
+            item(.text, text: ""),
+            bookmarkService: bookmarks, tempFileService: tempFiles, opener: acceptOpener
+        ))
+        XCTAssertTrue(openedURLs.isEmpty)
+
+        XCTAssertTrue(ItemActions.open(
+            item(.url, urlString: "https://example.com"),
+            bookmarkService: bookmarks, tempFileService: tempFiles, opener: acceptOpener
+        ))
+        XCTAssertEqual(openedURLs.last?.absoluteString, "https://example.com")
+
+        XCTAssertFalse(ItemActions.open(
+            item(.file, path: "/tmp/a.txt"),
+            bookmarkService: bookmarks, tempFileService: tempFiles, opener: rejectOpener
+        ))
+    }
 }

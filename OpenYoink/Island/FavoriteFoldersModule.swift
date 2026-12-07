@@ -360,9 +360,11 @@ final class FavoriteFoldersStore {
         guard let url = resolveURL(for: id, refreshStaleBookmark: true) else {
             return false
         }
-        _ = bookmarkService.startAccessing(url)
+        let didStartAccess = bookmarkService.startAccessing(url)
         opener.open(url, with: applicationURL) { [weak self, bookmarkService] errorMessage in
-            bookmarkService.stopAccessing(url)
+            if didStartAccess {
+                bookmarkService.stopAccessing(url)
+            }
             guard let self else { return }
             if let errorMessage {
                 self.unavailableIDs.insert(id)
@@ -376,6 +378,46 @@ final class FavoriteFoldersStore {
             }
         }
         return true
+    }
+
+    /// Resolves the requested favorite for Quick Look (marking it unavailable
+    /// and showing an inline notice when unreachable) and silently includes
+    /// other reachable favorites so Left/Right arrow keys cycle through them.
+    func previewPlan(for id: UUID) -> (descriptors: [QuickLookPreviewDescriptor], initialIndex: Int)? {
+        guard let targetURL = resolveURL(for: id, refreshStaleBookmark: true),
+              let targetItem = item(withID: id) else {
+            return nil
+        }
+        var descriptors: [QuickLookPreviewDescriptor] = []
+        var targetIndex = 0
+        for candidate in items {
+            if candidate.id == id {
+                targetIndex = descriptors.count
+                descriptors.append(QuickLookPreviewDescriptor(
+                    id: .favoriteFolder(candidate.id),
+                    title: targetItem.displayName,
+                    content: .file(targetURL)
+                ))
+                continue
+            }
+            guard !unavailableIDs.contains(candidate.id),
+                  let resolved = try? bookmarkService.resolve(candidate.bookmark) else {
+                continue
+            }
+            let didStart = bookmarkService.startAccessing(resolved.url)
+            defer {
+                if didStart {
+                    bookmarkService.stopAccessing(resolved.url)
+                }
+            }
+            guard (try? validateItem(resolved.url)) != nil else { continue }
+            descriptors.append(QuickLookPreviewDescriptor(
+                id: .favoriteFolder(candidate.id),
+                title: candidate.displayName,
+                content: .file(resolved.url)
+            ))
+        }
+        return (descriptors, targetIndex)
     }
 
     func applicationURLs(for id: UUID) -> [URL] {
@@ -451,6 +493,12 @@ final class FavoriteFoldersStore {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
         do {
             let resolved = try bookmarkService.resolve(items[index].bookmark)
+            let didStartAccess = bookmarkService.startAccessing(resolved.url)
+            defer {
+                if didStartAccess {
+                    bookmarkService.stopAccessing(resolved.url)
+                }
+            }
             let isDirectory = try validateItem(resolved.url)
             var didChange = false
             if items[index].isDirectory != isDirectory {

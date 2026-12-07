@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 @_exported import OpenYoinkModuleCore
@@ -30,6 +31,60 @@ enum IslandSurfaceState: Equatable, Sendable {
 
     var isExpanded: Bool {
         self == .expanded || self == .pinned
+    }
+}
+
+/// Pure policy governing when an external drag may reveal the Island and which
+/// module receives the drag state. Single source of truth shared by
+/// `AppServices`, `IslandSurfaceController`, and `SettingsView`.
+enum IslandDragRevealPolicy {
+    struct Input: Equatable, Sendable {
+        var islandEnabled: Bool
+        var shelfEnabled: Bool
+        var foldersEnabled: Bool
+        var dragApproachEnabled: Bool
+        var internalDragSessionsInFlight: Int = 0
+    }
+
+    static func hasDropTarget(shelfEnabled: Bool, foldersEnabled: Bool) -> Bool {
+        shelfEnabled || foldersEnabled
+    }
+
+    static func primaryDropTargetModule(
+        shelfEnabled: Bool,
+        foldersEnabled: Bool
+    ) -> IslandModuleID? {
+        if shelfEnabled { return .shelf }
+        if foldersEnabled { return .folders }
+        return nil
+    }
+
+    static func canRevealOnDirectPanelDrag(_ input: Input) -> Bool {
+        input.islandEnabled
+            && hasDropTarget(
+                shelfEnabled: input.shelfEnabled,
+                foldersEnabled: input.foldersEnabled
+            )
+    }
+
+    /// Independent of Side Shelf's `dragAutoAppearMode`, matching the separate
+    /// trigger controls in Settings.
+    static func shouldMonitorDragApproach(_ input: Input) -> Bool {
+        canRevealOnDirectPanelDrag(input) && input.dragApproachEnabled
+    }
+
+    static func canAutoRevealOnApproach(_ input: Input) -> Bool {
+        shouldMonitorDragApproach(input) && input.internalDragSessionsInFlight == 0
+    }
+
+    static func acceptsPasteboardTypes(
+        _ types: [NSPasteboard.PasteboardType],
+        shelfEnabled: Bool,
+        foldersEnabled: Bool
+    ) -> Bool {
+        if shelfEnabled { return !types.isEmpty }
+        if foldersEnabled { return PasteboardTypes.supports(.fileURL, types: types) }
+        return false
     }
 }
 
@@ -342,13 +397,14 @@ final class IslandActivityCoordinator {
         }
     }
 
-    func beginDrag() {
+    func beginDrag(targetModule: IslandModuleID = .shelf) {
         if stateBeforeDrag == nil {
             stateBeforeDrag = surfaceState
             moduleBeforeDrag = selectedModule
         }
-        selectedModule = .shelf
-        publish(.init(id: "drag", moduleID: .shelf, priority: .userDrag,
+        isShowingModuleLibrary = false
+        selectedModule = targetModule
+        publish(.init(id: "drag", moduleID: targetModule, priority: .userDrag,
                       title: String(localized: "Drop into OpenYoink"), detail: nil,
                       systemImage: "arrow.down.to.line", expiresAt: nil))
         setSurfaceState(.expanded)

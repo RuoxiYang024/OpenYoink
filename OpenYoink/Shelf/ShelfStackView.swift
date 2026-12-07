@@ -36,6 +36,10 @@ struct ShelfStackView: View {
             onRecover: onRecover,
             onCopy: onCopy,
             onUnstack: onUnstack,
+            onOpenStack: {
+                // Click 1 already toggled expansion; click 2 must not fold the stack back shut.
+                if !isExpanded { onToggleExpanded() }
+            },
             transferStatus: transferStatus,
             thumbnailItem: item.children?.first(where: { $0.fileURL != nil }),
             dragContentsProvider: dragContentsProvider

@@ -161,7 +161,6 @@ final class AppServices {
         self?.handleDragEnd()
     })
     private var dragAutoShowSession = DragAutoShowSession()
-    private var islandDragWasActivated = false
 
     lazy var edgeTabController: EdgeTabController = EdgeTabController(
         appState: appState,
@@ -245,24 +244,17 @@ final class AppServices {
     }
 
     private func handleDragUpdate(at point: CGPoint) {
-        guard settingsStore.islandEnabled,
-              settingsStore.islandShelfEnabled,
-              settingsStore.islandDragApproachEnabled,
-              settingsStore.dragAutoAppearMode != .off else { return }
-        if shelfWindowController.islandDragApproachedTop(at: point) {
-            islandDragWasActivated = true
+        guard IslandDragRevealPolicy.shouldMonitorDragApproach(settingsStore.islandDragRevealInput) else {
+            return
         }
+        _ = shelfWindowController.islandDragApproachedTop(at: point)
     }
 
     private func handleDragEnd() {
-        let imported = dragAutoShowSession.receivedImport
         let shouldHideClassic = dragAutoShowSession.dragEnded(
             keepShelfOpenAfterDrop: settingsStore.keepShelfOpenAfterDrop
         )
-        if islandDragWasActivated {
-            shelfWindowController.islandDragEnded(imported: imported)
-            islandDragWasActivated = false
-        }
+        shelfWindowController.islandDragEnded()
         guard shouldHideClassic, appState.isShelfVisible else { return }
         shelfWindowController.hideShelf(animated: true)
     }
@@ -291,10 +283,9 @@ final class AppServices {
         let edgeTabActive = classicActive
             && settingsStore.edgeTabEnabled
             && settingsStore.shelfPosition != .custom
-        let islandDragActive = settingsStore.islandEnabled
-            && settingsStore.islandShelfEnabled
-            && settingsStore.islandDragApproachEnabled
-            && settingsStore.dragAutoAppearMode != .off
+        let islandDragActive = IslandDragRevealPolicy.shouldMonitorDragApproach(
+            settingsStore.islandDragRevealInput
+        )
         let classicImmediateActive = settingsStore.effectivePreferredShelfSurface == .classic
             && settingsStore.dragAutoAppearMode == .immediate
         if classicImmediateActive

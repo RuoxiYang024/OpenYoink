@@ -172,6 +172,7 @@ final class IslandSurfaceController: NSObject {
                 panel.orderFront(nil)
             }
         } else {
+            quickLookCoordinator.closeForShelfHide(origin: .island)
             islandLayoutTask?.cancel()
             islandLayoutTask = nil
             islandFrameTransition.reset()
@@ -183,9 +184,12 @@ final class IslandSurfaceController: NSObject {
     }
 
     func collapseIsland(animated: Bool = true,
-                        suppressHoverUntilPointerExit: Bool = true) {
+                        suppressHoverUntilPointerExit: Bool = true,
+                        closeQuickLook: Bool = true) {
         guard settings.islandEnabled else { return }
-        quickLookCoordinator.closeForShelfHide()
+        if closeQuickLook {
+            quickLookCoordinator.closeForShelfHide(origin: .island)
+        }
         islandHoverTask?.cancel()
         islandHoverTask = nil
         hoverCollapseTask?.cancel()
@@ -426,8 +430,21 @@ final class IslandSurfaceController: NSObject {
         )
     }
 
+    private var dragRevealInput: IslandDragRevealPolicy.Input {
+        var input = settings.islandDragRevealInput
+        input.internalDragSessionsInFlight = transferStore.dragSessionsInFlight
+        return input
+    }
+
     func islandDragApproachedTop(at point: CGPoint) -> Bool {
-        guard canAutoRevealForDrag else { return false }
+        let input = dragRevealInput
+        guard IslandDragRevealPolicy.canAutoRevealOnApproach(input) else { return false }
+        let types = NSPasteboard(name: .drag).types ?? []
+        guard IslandDragRevealPolicy.acceptsPasteboardTypes(
+            types,
+            shelfEnabled: input.shelfEnabled,
+            foldersEnabled: input.foldersEnabled
+        ) else { return false }
         let layout = islandLayout(at: point)
         let isInsideActivation = layout.activationFrame.contains(point)
             || (islandActivityCoordinator.surfaceState.isExpanded && panel.frame.contains(point))
@@ -435,9 +452,8 @@ final class IslandSurfaceController: NSObject {
         return activateDragReveal(layout: layout)
     }
 
-    func islandDragEnded(imported: Bool) {
-        guard settings.islandEnabled, settings.islandShelfEnabled else { return }
-        if imported { didAcceptDropInActiveDrag = true }
+    func islandDragEnded() {
+        guard settings.islandEnabled, wasDragActivated else { return }
         // Defer closing while the pointer is still dropping onto the panel so
         // AppKit's performDragOperation can commit before we decide to fold.
         if islandActivityCoordinator.isPanelExternalDragActive || isLeftMouseButtonDown() {
@@ -445,25 +461,39 @@ final class IslandSurfaceController: NSObject {
             return
         }
         let point = NSEvent.mouseLocation
-        if wasDragActivated && !didAcceptDropInActiveDrag && panel.frame.contains(point) {
+        if !didAcceptDropInActiveDrag && panel.frame.contains(point) {
             ensureDragWatchRunning()
             return
         }
-        finishActiveDragReveal(imported: imported)
+        finishActiveDragReveal(imported: false)
     }
 
-    func handlePanelExternalDragHoverChanged(_ active: Bool) {
-        islandActivityCoordinator.isPanelExternalDragActive = active
+    func handlePanelExternalDragHoverChanged(
+        _ active: Bool,
+        pasteboardTypes: [NSPasteboard.PasteboardType]
+    ) {
         if active {
+            let input = dragRevealInput
+            guard IslandDragRevealPolicy.canRevealOnDirectPanelDrag(input),
+                  IslandDragRevealPolicy.acceptsPasteboardTypes(
+                      pasteboardTypes,
+                      shelfEnabled: input.shelfEnabled,
+                      foldersEnabled: input.foldersEnabled
+                  ) else {
+                islandActivityCoordinator.isPanelExternalDragActive = false
+                return
+            }
+            islandActivityCoordinator.isPanelExternalDragActive = true
             hoverCollapseTask?.cancel()
             hoverCollapseTask = nil
             dragReleaseTicks = 0
-            if settings.islandEnabled, settings.islandShelfEnabled {
-                _ = activateDragReveal(layout: islandLayout())
+            _ = activateDragReveal(layout: islandLayout())
+            ensureDragWatchRunning()
+        } else {
+            islandActivityCoordinator.isPanelExternalDragActive = false
+            if wasDragActivated && !isLeftMouseButtonDown() {
                 ensureDragWatchRunning()
             }
-        } else if wasDragActivated && !isLeftMouseButtonDown() {
-            ensureDragWatchRunning()
         }
     }
 
@@ -477,11 +507,7 @@ final class IslandSurfaceController: NSObject {
     }
 
     private var canAutoRevealForDrag: Bool {
-        settings.islandEnabled
-            && settings.islandShelfEnabled
-            && settings.islandDragApproachEnabled
-            && settings.dragAutoAppearMode != .off
-            && transferStore.dragSessionsInFlight == 0
+        IslandDragRevealPolicy.canAutoRevealOnApproach(dragRevealInput)
     }
 
     private func isLeftMouseButtonDown() -> Bool {
@@ -490,10 +516,7 @@ final class IslandSurfaceController: NSObject {
     }
 
     private func syncIdleDragProbeState() {
-        guard settings.islandEnabled,
-              settings.islandShelfEnabled,
-              settings.islandDragApproachEnabled,
-              settings.dragAutoAppearMode != .off else {
+        guard IslandDragRevealPolicy.shouldMonitorDragApproach(dragRevealInput) else {
             idleDragProbeTask?.cancel()
             idleDragProbeTask = nil
             dragWatchTask?.cancel()
@@ -558,12 +581,17 @@ final class IslandSurfaceController: NSObject {
     }
 
     private func evaluateDragApproach(at point: CGPoint) {
-        guard canAutoRevealForDrag else { return }
+        let input = dragRevealInput
+        guard IslandDragRevealPolicy.canAutoRevealOnApproach(input) else { return }
         guard !IgnoreListService.frontmostAppIsIgnored(in: settings.ignoredAppBundleIDs) else { return }
         let pasteboard = NSPasteboard(name: .drag)
         let changeCount = pasteboard.changeCount
-        let hasPayload = !(pasteboard.types?.isEmpty ?? true)
-        guard changeCount != idleDragPasteboardChangeCount, hasPayload else { return }
+        let hasAcceptedPayload = IslandDragRevealPolicy.acceptsPasteboardTypes(
+            pasteboard.types ?? [],
+            shelfEnabled: input.shelfEnabled,
+            foldersEnabled: input.foldersEnabled
+        )
+        guard changeCount != idleDragPasteboardChangeCount, hasAcceptedPayload else { return }
 
         isActiveDragObserved = true
         let leftDown = isLeftMouseButtonDown()
@@ -584,6 +612,13 @@ final class IslandSurfaceController: NSObject {
 
     @discardableResult
     private func activateDragReveal(layout: IslandGeometryResolver.Layout) -> Bool {
+        let input = dragRevealInput
+        guard let targetModule = IslandDragRevealPolicy.primaryDropTargetModule(
+            shelfEnabled: input.shelfEnabled,
+            foldersEnabled: input.foldersEnabled
+        ) else {
+            return false
+        }
         hoverCollapseTask?.cancel()
         hoverCollapseTask = nil
         islandActivityCoordinator.currentLayout = layout
@@ -594,8 +629,9 @@ final class IslandSurfaceController: NSObject {
             wasDragActivated = true
         }
         if !islandActivityCoordinator.surfaceState.isExpanded
-            || !islandActivityCoordinator.isDraggingIntoIsland {
-            islandActivityCoordinator.beginDrag()
+            || islandActivityCoordinator.activities["drag"] == nil
+            || islandActivityCoordinator.isShowingModuleLibrary {
+            islandActivityCoordinator.beginDrag(targetModule: targetModule)
             panel.orderFrontRegardless()
             return true
         }
@@ -603,12 +639,14 @@ final class IslandSurfaceController: NSObject {
     }
 
     private func finishActiveDragReveal(imported: Bool) {
+        let shelfImported = settings.islandShelfEnabled && (
+            shelfStore.items.count > shelfCountBeforeDrag || transferStore.hasVisibleActivity
+        )
         let didImport = imported
             || didAcceptDropInActiveDrag
-            || shelfStore.items.count > shelfCountBeforeDrag
+            || shelfImported
             || modules.favoriteFoldersStore.items.count > favoritesCountBeforeDrag
             || modules.favoriteFolderDropCoordinator.isCopying
-            || transferStore.hasVisibleActivity
         wasDragActivated = false
         didAcceptDropInActiveDrag = false
         islandActivityCoordinator.isPanelExternalDragActive = false
@@ -733,7 +771,10 @@ final class IslandSurfaceController: NSObject {
             if islandActivityCoordinator.surfaceState == .expanded,
                !panel.frame.contains(point) {
                 islandLogger.notice("outside-click event=\(event.eventNumber) window=\(event.windowNumber)")
-                collapseIsland(animated: true)
+                collapseIsland(
+                    animated: true,
+                    closeQuickLook: !quickLookCoordinator.ownsWindow(windowNumber: event.windowNumber)
+                )
             }
             if canAutoRevealForDrag { ensureDragWatchRunning() }
         case .leftMouseDragged:
@@ -864,7 +905,11 @@ final class IslandSurfaceController: NSObject {
             guard !currentLayout.keepExpandedFrame(panelFrame: currentFrame).contains(currentPoint) else {
                 return
             }
-            self.collapseIsland(animated: true, suppressHoverUntilPointerExit: false)
+            self.collapseIsland(
+                animated: true,
+                suppressHoverUntilPointerExit: false,
+                closeQuickLook: false
+            )
         }
     }
 
@@ -872,7 +917,6 @@ final class IslandSurfaceController: NSObject {
         if islandActivityCoordinator.isDraggingIntoIsland { return true }
         if isLeftMouseButtonDown() { return true }
         if transferStore.dragSessionsInFlight > 0 { return true }
-        if quickLookCoordinator.isPreviewing { return true }
         if modules.favoriteFolderDropCoordinator.conflictName != nil { return true }
         if !panel.sheets.isEmpty || NSApp.modalWindow != nil { return true }
         if panel.isKeyWindow,

@@ -56,10 +56,12 @@ final class DragContainerView: NSView {
     private let dropTargetState: DropTargetState
     private let gridGeometry: ShelfGridGeometry
     private let dropOverride: DragContainerDropOverride?
+    private let acceptsShelfDrops: @MainActor () -> Bool
     private let onDestinationEntered: (Int) -> Void
     private let onDestinationEnded: (Int, Bool) -> Void
-    private let onExternalDragHoverChanged: (Bool) -> Void
+    private let onExternalDragHoverChanged: (Bool, [NSPasteboard.PasteboardType]) -> Void
     private var isExternalDragHovering = false
+    private var lastExternalDragTypes: [NSPasteboard.PasteboardType] = []
     private var currentDestinationSequenceNumber: Int?
     /// Smoothed travel of the dragged card center, used to tell a horizontal
     /// find-the-slot move from a vertical row change.
@@ -73,15 +75,17 @@ final class DragContainerView: NSView {
          dropTargetState: DropTargetState,
          gridGeometry: ShelfGridGeometry,
          dropOverride: DragContainerDropOverride? = nil,
+         acceptsShelfDrops: @escaping @MainActor () -> Bool = { true },
          onDestinationEntered: @escaping (Int) -> Void = { _ in },
          onDestinationEnded: @escaping (Int, Bool) -> Void = { _, _ in },
-         onExternalDragHoverChanged: @escaping (Bool) -> Void = { _ in },
+         onExternalDragHoverChanged: @escaping (Bool, [NSPasteboard.PasteboardType]) -> Void = { _, _ in },
          contentViewController: NSViewController) {
         self.store = store
         self.dropHandler = dropHandler
         self.dropTargetState = dropTargetState
         self.gridGeometry = gridGeometry
         self.dropOverride = dropOverride
+        self.acceptsShelfDrops = acceptsShelfDrops
         self.onDestinationEntered = onDestinationEntered
         self.onDestinationEnded = onDestinationEnded
         self.onExternalDragHoverChanged = onExternalDragHoverChanged
@@ -120,47 +124,14 @@ final class DragContainerView: NSView {
         currentDestinationSequenceNumber = sender.draggingSequenceNumber
         onDestinationEntered(sender.draggingSequenceNumber)
         if sender.draggingSource == nil {
-            setExternalDragHovering(true)
+            setExternalDragHovering(true, pasteboardTypes: sender.draggingPasteboard.types ?? [])
         }
-        if let dropOverride, dropOverride.isActive() {
-            let context = dropContext(sender)
-            if dropOverride.canHandle(context) {
-                if dropOverride.fallsThroughWhenUnhandled() {
-                    dropTargetState.reset()
-                } else {
-                    dropTargetState.isTargeted = true
-                    dropTargetState.insertionIndex = nil
-                    dropTargetState.mode = .copy
-                    dropTargetState.isReordering = false
-                }
-                return .copy
-            }
-            dropOverride.reset()
-            guard dropOverride.fallsThroughWhenUnhandled() else {
-                dropTargetState.reset()
-                return []
-            }
-        }
-        if let source = shelfReorderSource(from: sender) {
-            resetReorderTravel()
-            dropTargetState.isTargeted = true
-            dropTargetState.mode = .copy
-            dropTargetState.isReordering = true
-            updateReorderInsertionIndex(sender, source: source)
-            return .copy
-        }
-        // Ordinary internal drags are not imported back into the shelf. A
-        // Shelf reorder is handled above; tutorial drags retain their import
-        // path so onboarding can finish normally.
-        guard dropHandler.accepts(sender) else {
-            dropTargetState.reset()
-            return []
-        }
-        dropTargetState.isTargeted = true
-        dropTargetState.isReordering = false
-        updateDropMode(sender)
-        updateExternalInsertionIndex(sender)
-        return .copy
+        return evaluateDragHover(
+            context: dropContext(sender),
+            isInitialEntry: true,
+            reorderSource: shelfReorderSource(from: sender),
+            sender: sender
+        )
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -168,41 +139,14 @@ final class DragContainerView: NSView {
         // this idempotent registration also covers entering before that delivery.
         onDestinationEntered(sender.draggingSequenceNumber)
         if sender.draggingSource == nil {
-            setExternalDragHovering(true)
+            setExternalDragHovering(true, pasteboardTypes: sender.draggingPasteboard.types ?? [])
         }
-        if let dropOverride, dropOverride.isActive() {
-            let context = dropContext(sender)
-            if dropOverride.canHandle(context) {
-                if dropOverride.fallsThroughWhenUnhandled() {
-                    dropTargetState.reset()
-                } else {
-                    dropTargetState.isTargeted = true
-                    dropTargetState.isReordering = false
-                }
-                return .copy
-            }
-            dropOverride.reset()
-            guard dropOverride.fallsThroughWhenUnhandled() else {
-                dropTargetState.reset()
-                return []
-            }
-        }
-        if let source = shelfReorderSource(from: sender) {
-            dropTargetState.isTargeted = true
-            dropTargetState.isReordering = true
-            updateReorderInsertionIndex(sender, source: source)
-            return .copy
-        }
-        guard dropHandler.accepts(sender) else {
-            dropTargetState.reset()
-            return []
-        }
-        dropTargetState.isTargeted = true
-        dropTargetState.isReordering = false
-        updateDropMode(sender)
-        updateExternalInsertionIndex(sender)
-
-        return .copy
+        return evaluateDragHover(
+            context: dropContext(sender),
+            isInitialEntry: false,
+            reorderSource: shelfReorderSource(from: sender),
+            sender: sender
+        )
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -222,25 +166,123 @@ final class DragContainerView: NSView {
             setExternalDragHovering(false)
             onDestinationEnded(sender.draggingSequenceNumber, accepted)
         }
+        let outcome = executeDrop(
+            context: dropContext(sender),
+            reorderSource: shelfReorderSource(from: sender),
+            sender: sender
+        )
+        accepted = outcome.accepted
+        if outcome.accepted && outcome.handledByOverride {
+            (sender.draggingSource as? DragSessionController)?.acceptedByFolderCopy = true
+        }
+        return accepted
+    }
+
+    /// Evaluates hover acceptance across an optional module override and the
+    /// shared Shelf destination (gated by `acceptsShelfDrops`).
+    func evaluateDropOperation(
+        context: DragContainerDropContext,
+        isInitialEntry: Bool = true
+    ) -> NSDragOperation {
+        evaluateDragHover(
+            context: context,
+            isInitialEntry: isInitialEntry,
+            reorderSource: nil,
+            sender: nil
+        )
+    }
+
+    /// Executes a drop against an active module override or the shared Shelf
+    /// destination (gated by `acceptsShelfDrops`).
+    func performDropOperation(context: DragContainerDropContext) -> Bool {
+        executeDrop(context: context, reorderSource: nil, sender: nil).accepted
+    }
+
+    private func evaluateDragHover(
+        context: DragContainerDropContext,
+        isInitialEntry: Bool,
+        reorderSource: DragSessionController?,
+        sender: NSDraggingInfo?
+    ) -> NSDragOperation {
         if let dropOverride, dropOverride.isActive() {
-            let context = dropContext(sender)
             if dropOverride.canHandle(context) {
-                accepted = dropOverride.perform(context)
-                if accepted { (sender.draggingSource as? DragSessionController)?.acceptedByFolderCopy = true }
-                return accepted
+                if dropOverride.fallsThroughWhenUnhandled() {
+                    dropTargetState.reset()
+                } else {
+                    dropTargetState.isTargeted = true
+                    if isInitialEntry {
+                        dropTargetState.insertionIndex = nil
+                        dropTargetState.mode = .copy
+                    }
+                    dropTargetState.isReordering = false
+                }
+                return .copy
             }
             dropOverride.reset()
-            guard dropOverride.fallsThroughWhenUnhandled() else { return false }
+            guard dropOverride.fallsThroughWhenUnhandled() else {
+                dropTargetState.reset()
+                return []
+            }
         }
-        if let source = shelfReorderSource(from: sender) {
+        guard acceptsShelfDrops() else {
+            dropTargetState.reset()
+            return []
+        }
+        if let source = reorderSource, let sender {
+            if isInitialEntry {
+                resetReorderTravel()
+                dropTargetState.mode = .copy
+            }
+            dropTargetState.isTargeted = true
+            dropTargetState.isReordering = true
+            updateReorderInsertionIndex(sender, source: source)
+            return .copy
+        }
+        // Ordinary internal drags are not imported back into the shelf. A
+        // Shelf reorder is handled above; tutorial drags retain their import
+        // path so onboarding can finish normally.
+        guard dropHandler.accepts(context.pasteboard, isInternal: context.isInternal) else {
+            dropTargetState.reset()
+            return []
+        }
+        dropTargetState.isTargeted = true
+        dropTargetState.isReordering = false
+        dropTargetState.mode = dropHandler.mode(for: context.pasteboard)
+        dropTargetState.insertionIndex = insertionIndex(for: context.location)
+        return .copy
+    }
+
+    private func executeDrop(
+        context: DragContainerDropContext,
+        reorderSource: DragSessionController?,
+        sender: NSDraggingInfo?
+    ) -> (accepted: Bool, handledByOverride: Bool) {
+        if let dropOverride, dropOverride.isActive() {
+            if dropOverride.canHandle(context) {
+                return (dropOverride.perform(context), true)
+            }
+            dropOverride.reset()
+            guard dropOverride.fallsThroughWhenUnhandled() else {
+                return (false, false)
+            }
+        }
+        guard acceptsShelfDrops() else {
+            dropTargetState.reset()
+            return (false, false)
+        }
+        if let source = reorderSource, let sender {
             updateReorderInsertionIndex(sender, source: source)
             let destination = dropTargetState.insertionIndex ?? store.items.count
-            accepted = store.move(ids: source.topLevelItemIDs, toOffset: destination)
-            if accepted { source.acceptShelfReorder() }
-            return accepted
+            let moved = store.move(ids: source.topLevelItemIDs, toOffset: destination)
+            if moved { source.acceptShelfReorder() }
+            return (moved, false)
         }
-        accepted = dropHandler.performDrop(sender, at: dropTargetState.insertionIndex)
-        return accepted
+        let imported = dropHandler.performDrop(
+            from: context.pasteboard,
+            isInternal: context.isInternal,
+            at: dropTargetState.insertionIndex
+        )
+        return (imported, false)
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
@@ -264,10 +306,17 @@ final class DragContainerView: NSView {
 
     // MARK: - Helpers
 
-    private func setExternalDragHovering(_ active: Bool) {
-        guard isExternalDragHovering != active else { return }
+    private func setExternalDragHovering(
+        _ active: Bool,
+        pasteboardTypes: [NSPasteboard.PasteboardType] = []
+    ) {
+        let normalizedTypes = active ? pasteboardTypes : []
+        guard isExternalDragHovering != active || (active && lastExternalDragTypes != normalizedTypes) else {
+            return
+        }
         isExternalDragHovering = active
-        onExternalDragHoverChanged(active)
+        lastExternalDragTypes = normalizedTypes
+        onExternalDragHoverChanged(active, normalizedTypes)
     }
 
     private func dropContext(_ sender: NSDraggingInfo) -> DragContainerDropContext {
@@ -275,19 +324,6 @@ final class DragContainerView: NSView {
               location: CGPoint(x: sender.draggingLocation.x, y: bounds.height - sender.draggingLocation.y),
               isInternal: sender.draggingSource != nil,
               internalItems: (sender.draggingSource as? DragSessionController)?.itemsForFolderCopy)
-    }
-
-    private func updateDropMode(_ sender: NSDraggingInfo) {
-        dropTargetState.mode = dropHandler.mode(for: sender.draggingPasteboard)
-    }
-
-    @discardableResult
-    private func updateExternalInsertionIndex(_ sender: NSDraggingInfo) -> Int {
-        let location = sender.draggingLocation
-        let point = CGPoint(x: location.x, y: bounds.height - location.y)
-        let insertionIndex = insertionIndex(for: point)
-        dropTargetState.insertionIndex = insertionIndex
-        return insertionIndex
     }
 
     /// Internal reorder follows the dragged card center rather than the mouse

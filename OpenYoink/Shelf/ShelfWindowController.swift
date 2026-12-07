@@ -185,14 +185,37 @@ final class ShelfWindowController: NSObject {
             self.collapseIsland(animated: true)
         }
 
-        quickLookCoordinator.onPanelClosed = { [weak self] in
+        quickLookCoordinator.onPanelWillPresent = { [weak self] origin in
             guard let self,
-                  self.appState.isShelfVisible
-                    || self.islandActivityCoordinator.surfaceState.isExpanded else { return }
-            if self.islandActivityCoordinator.surfaceState.isExpanded {
-                self.islandPanel.makeKey()
-            } else if self.classicPanel.isVisible {
-                self.classicPanel.makeKey()
+                  origin == .island,
+                  self.islandActivityCoordinator.surfaceState.isExpanded else { return }
+            self.islandSurface.collapseIsland(
+                animated: false,
+                suppressHoverUntilPointerExit: true,
+                closeQuickLook: false
+            )
+        }
+
+        quickLookCoordinator.onPanelClosed = { [weak self] origin in
+            // Defer past the current AppKit event cycle so a closing Space keyDown
+            // cannot land on a newly keyed ShelfPanel and reopen Quick Look.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    switch origin {
+                    case .classic:
+                        if self.appState.isShelfVisible && self.classicPanel.isVisible {
+                            self.classicPanel.makeKey()
+                        }
+                    case .island:
+                        let hasOtherKeyWindow = NSApp.windows.contains { window in
+                            window.isVisible && window.isKeyWindow && window !== self.islandPanel
+                        }
+                        if !hasOtherKeyWindow {
+                            NSApp.deactivate()
+                        }
+                    }
+                }
             }
         }
         NotificationCenter.default.addObserver(
@@ -488,7 +511,7 @@ final class ShelfWindowController: NSObject {
         appState.beginShelfClose()
         onClassicShelfHandoffChanged?()
         classicFrameTransition.reset()
-        quickLookCoordinator.closeForShelfHide()
+        quickLookCoordinator.closeForShelfHide(origin: .classic)
         let targetFrame = classicHiddenFrame(for: visibleFrame)
         guard animated else {
             finishClassicHide(generation: generation)
@@ -727,12 +750,15 @@ final class ShelfWindowController: NSObject {
         islandSurface.islandDragApproachedTop(at: point)
     }
 
-    func islandDragEnded(imported: Bool) {
-        islandSurface.islandDragEnded(imported: imported)
+    func islandDragEnded() {
+        islandSurface.islandDragEnded()
     }
 
-    func handleIslandPanelExternalDragHoverChanged(_ active: Bool) {
-        islandSurface.handlePanelExternalDragHoverChanged(active)
+    func handleIslandPanelExternalDragHoverChanged(
+        _ active: Bool,
+        pasteboardTypes: [NSPasteboard.PasteboardType]
+    ) {
+        islandSurface.handlePanelExternalDragHoverChanged(active, pasteboardTypes: pasteboardTypes)
     }
 
     func handleIslandPanelDestinationEnded(accepted: Bool) {

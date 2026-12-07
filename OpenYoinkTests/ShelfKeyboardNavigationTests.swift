@@ -59,6 +59,129 @@ final class ShelfKeyboardNavigationTests: XCTestCase {
         XCTAssertNil(interaction.focusedItemID)
         XCTAssertTrue(interaction.childSelection.isEmpty)
     }
+
+    func testKeyboardRouterSpaceInFavoriteFoldersAndShelfAndReturnCollapse() throws {
+        let suiteName = "OpenYoink.ShelfKeyboardRouterTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OpenYoink-RouterTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let settings = SettingsStore(defaults: defaults)
+        let note = ShelfItem(kind: .text, displayName: "Note", text: "body")
+        let stack = ShelfItem(kind: .stack, displayName: "Stack", children: [note])
+        let store = ShelfStore(items: [note, stack])
+        let interaction = ShelfInteractionState()
+        interaction.focusedItemID = note.id
+
+        let bookmarks = BookmarkService()
+        defer { bookmarks.stopAccessingAll() }
+        let tempFiles = TempFileService()
+        let notices = ShelfNoticeModel()
+        let favorites = FavoriteFoldersStore(bookmarkService: bookmarks)
+        _ = favorites.addFolders([tempDir])
+        favorites.select(favorites.items[0].id)
+
+        let panelSpy = QuickLookPanelSpy()
+        var clock = ContinuousClock.now
+        let quickLook = QuickLookCoordinator(
+            store: store,
+            bookmarkService: bookmarks,
+            tempFileService: tempFiles,
+            panelProvider: { panelSpy },
+            now: { clock }
+        )
+
+        var classicHideCount = 0
+        var islandCollapseCount = 0
+        var openShouldSucceed = true
+        let router = ShelfKeyboardRouter(
+            settings: settings,
+            store: store,
+            interaction: interaction,
+            favoriteFoldersStore: favorites,
+            bookmarkService: bookmarks,
+            notices: notices,
+            shelfActionRunner: ShelfActionRunner(bookmarkService: bookmarks, notices: notices),
+            itemRecoveryController: ItemRecoveryController(
+                store: store, bookmarkService: bookmarks, notices: notices, openStorageRecovery: {}
+            ),
+            quickLookCoordinator: quickLook,
+            tempFileService: tempFiles,
+            hideShelf: { _ in classicHideCount += 1 },
+            collapseIsland: { _ in islandCollapseCount += 1 },
+            withUserRemoval: { $0() },
+            openItem: { _, _, _ in openShouldSucceed }
+        )
+
+        let window = ShelfPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 300),
+            styleMask: [.nonactivatingPanel, .borderless],
+            backing: .buffered,
+            defer: false
+        )
+
+        let repeatSpace = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+            isARepeat: true, keyCode: 49
+        ))
+        let space = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+            isARepeat: false, keyCode: 49
+        ))
+        let enter = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: 36
+        ))
+
+        // Repeat Space is swallowed in Quick Access without opening Quick Look.
+        XCTAssertTrue(router.handle(repeatSpace, in: window, isIsland: true, module: .folders))
+        XCTAssertFalse(quickLook.isPreviewing)
+
+        // Plain Space in Quick Access opens Quick Look with .island origin and .favoriteFolders kind.
+        XCTAssertTrue(router.handle(space, in: window, isIsland: true, module: .folders))
+        XCTAssertTrue(quickLook.isPreviewing)
+        XCTAssertEqual(quickLook.activeOrigin, .island)
+        XCTAssertEqual(quickLook.activeKind, .favoriteFolders)
+
+        // Pressing Space again dismisses; immediate bounce inside cooldown does not reopen.
+        XCTAssertTrue(router.handle(space, in: window, isIsland: true, module: .folders))
+        XCTAssertFalse(quickLook.isPreviewing)
+        XCTAssertTrue(router.handle(space, in: window, isIsland: true, module: .folders))
+        XCTAssertFalse(quickLook.isPreviewing)
+
+        // Shelf Space after cooldown records .classic vs .island origin and ignores repeats.
+        clock += QuickLookCoordinator.reopenCooldown + .milliseconds(10)
+        XCTAssertTrue(router.handle(repeatSpace, in: window, isIsland: false, module: .shelf))
+        XCTAssertFalse(quickLook.isPreviewing)
+        XCTAssertTrue(router.handle(space, in: window, isIsland: false, module: .shelf))
+        XCTAssertEqual(quickLook.activeOrigin, .classic)
+        quickLook.closeForShelfHide()
+
+        // Return on an openable item collapses Island iff open succeeded; Classic stays open.
+        XCTAssertTrue(router.handle(enter, in: window, isIsland: true, module: .shelf))
+        XCTAssertEqual(islandCollapseCount, 1)
+
+        openShouldSucceed = false
+        XCTAssertTrue(router.handle(enter, in: window, isIsland: true, module: .shelf))
+        XCTAssertEqual(islandCollapseCount, 1)
+
+        openShouldSucceed = true
+        XCTAssertTrue(router.handle(enter, in: window, isIsland: false, module: .shelf))
+        XCTAssertEqual(classicHideCount, 0)
+
+        // Return on a stack expands it without collapsing Island.
+        interaction.focusedItemID = stack.id
+        XCTAssertTrue(router.handle(enter, in: window, isIsland: true, module: .shelf))
+        XCTAssertEqual(interaction.expandedStackID, stack.id)
+        XCTAssertEqual(islandCollapseCount, 1)
+    }
 }
 
 @MainActor

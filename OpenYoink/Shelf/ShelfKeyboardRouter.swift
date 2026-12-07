@@ -16,6 +16,7 @@ final class ShelfKeyboardRouter {
     private let hideShelf: (Bool) -> Void
     private let collapseIsland: (Bool) -> Void
     private let withUserRemoval: (() -> Bool) -> Bool
+    private let openItem: @MainActor (ShelfItem, BookmarkService, TempFileService) -> Bool
 
     init(settings: SettingsStore,
          store: ShelfStore,
@@ -29,7 +30,10 @@ final class ShelfKeyboardRouter {
          tempFileService: TempFileService,
          hideShelf: @escaping (Bool) -> Void,
          collapseIsland: @escaping (Bool) -> Void,
-         withUserRemoval: @escaping (() -> Bool) -> Bool) {
+         withUserRemoval: @escaping (() -> Bool) -> Bool,
+         openItem: @escaping @MainActor (ShelfItem, BookmarkService, TempFileService) -> Bool = {
+             ItemActions.open($0, bookmarkService: $1, tempFileService: $2)
+         }) {
         self.settings = settings
         self.store = store
         self.interaction = interaction
@@ -43,6 +47,7 @@ final class ShelfKeyboardRouter {
         self.hideShelf = hideShelf
         self.collapseIsland = collapseIsland
         self.withUserRemoval = withUserRemoval
+        self.openItem = openItem
     }
 
     // MARK: - Item keyboard handling
@@ -65,7 +70,7 @@ final class ShelfKeyboardRouter {
         }
 
         if event.keyCode == 53, modifiers.isEmpty {
-            handleEscape(isIsland: isIsland, module: module)
+            handleEscape(event: event, isIsland: isIsland, module: module)
             return true
         }
 
@@ -122,9 +127,15 @@ final class ShelfKeyboardRouter {
         guard modifiers.isEmpty else { return false }
         switch event.keyCode {
         case 49: // Space
-            return quickLookCoordinator.toggle(contextItem: focusedItem())
+            if event.isARepeat { return true }
+            return quickLookCoordinator.toggle(
+                contextItem: focusedItem(),
+                origin: isIsland ? .island : .classic,
+                behavior: .dismissIfVisible,
+                triggeringEvent: event
+            )
         case 36, 76: // Return / keypad Enter
-            return openFocusedItem()
+            return openFocusedItem(isIsland: isIsland)
         case 51, 117: // Delete / Forward Delete
             return withUserRemoval { removeKeyboardItems() }
         default:
@@ -132,10 +143,10 @@ final class ShelfKeyboardRouter {
         }
     }
 
-    private func handleEscape(isIsland: Bool, module: IslandModuleID) {
+    private func handleEscape(event: NSEvent, isIsland: Bool, module: IslandModuleID) {
         let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if quickLookCoordinator.isPreviewing {
-            quickLookCoordinator.dismiss()
+            quickLookCoordinator.dismiss(triggeringEvent: event)
         } else if isIsland, module == .folders {
             collapseIsland(animated)
         } else if interaction.isSelecting {
@@ -161,6 +172,27 @@ final class ShelfKeyboardRouter {
             usesWideGrid: !settings.isIslandModuleEnabled(.timer)
         )
         switch event.keyCode {
+        case 49: // Space
+            if event.isARepeat { return true }
+            if quickLookCoordinator.isPreviewing {
+                quickLookCoordinator.dismiss(triggeringEvent: event)
+                return true
+            }
+            if quickLookCoordinator.shouldSuppressReopen(for: event) {
+                return true
+            }
+            guard let selectedID = favoriteFoldersStore.selectedID,
+                  let plan = favoriteFoldersStore.previewPlan(for: selectedID) else {
+                return false
+            }
+            return quickLookCoordinator.toggle(
+                descriptors: plan.descriptors,
+                initialIndex: plan.initialIndex,
+                origin: .island,
+                kind: .favoriteFolders,
+                behavior: .dismissIfVisible,
+                triggeringEvent: event
+            )
         case 123: return favoriteFoldersStore.selectRelative(delta: -1)
         case 124: return favoriteFoldersStore.selectRelative(delta: 1)
         case 125: return favoriteFoldersStore.selectRelative(delta: columnCount)
@@ -270,7 +302,7 @@ final class ShelfKeyboardRouter {
         return true
     }
 
-    private func openFocusedItem() -> Bool {
+    private func openFocusedItem(isIsland: Bool) -> Bool {
         guard let item = focusedItem() else { return false }
         if interaction.isSelecting, interaction.expandedStackID == nil {
             store.toggleSelection(item.id)
@@ -289,9 +321,10 @@ final class ShelfKeyboardRouter {
             return true
         }
         guard ItemActions.canOpen(item) else { return false }
-        ItemActions.open(item,
-                         bookmarkService: bookmarkService,
-                         tempFileService: tempFileService)
+        let opened = openItem(item, bookmarkService, tempFileService)
+        if opened && isIsland {
+            collapseIsland(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
         return true
     }
 

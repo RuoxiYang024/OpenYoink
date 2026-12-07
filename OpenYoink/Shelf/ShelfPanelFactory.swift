@@ -20,6 +20,17 @@ extension ShelfWindowController {
         if presentationStyle == .island {
             panel.appearance = NSAppearance(named: .darkAqua)
         }
+        let focusPanel: @MainActor () -> Void = { [weak self, weak panel] in
+            guard let panel else { return }
+            if presentationStyle == .island,
+               self?.islandActivityCoordinator.surfaceState.isExpanded != true {
+                return
+            }
+            panel.makeKey()
+            if let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
+                _ = panel.makeFirstResponder(nil)
+            }
+        }
         let hostingController = NSHostingController(
             rootView: ShelfPresentationRootView(
                 presentationStyle: presentationStyle,
@@ -61,15 +72,12 @@ extension ShelfWindowController {
                         self?.hideShelf(animated: true)
                     }
                 })
-                .environment(\.shelfFocusAction, { [weak self, weak panel] in
+                .environment(\.panelFocusAction, focusPanel)
+                .environment(\.shelfFocusAction, { [weak self] in
                     if presentationStyle == .island {
                         self?.islandActivityCoordinator.focusedZone = .shelf
                     }
-                    guard let panel else { return }
-                    panel.makeKey()
-                    if let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
-                        _ = panel.makeFirstResponder(nil)
-                    }
+                    focusPanel()
                 })
                 .environment(\.shelfUserRemovalAction, { [weak self] action in
                     guard let self else { action(); return }
@@ -105,6 +113,10 @@ extension ShelfWindowController {
             dropTargetState: dropTargetState,
             gridGeometry: gridGeometry,
             dropOverride: dropOverride,
+            acceptsShelfDrops: { [weak self] in
+                if presentationStyle == .classic { return true }
+                return self?.islandModules.islandModuleRegistry.isEnabled(.shelf) ?? false
+            },
             onDestinationEntered: { [weak self] sequenceNumber in
                 guard presentationStyle == .classic else { return }
                 self?.onClassicDestinationEntered?(sequenceNumber)
@@ -116,9 +128,9 @@ extension ShelfWindowController {
                     self?.handleIslandPanelDestinationEnded(accepted: accepted)
                 }
             },
-            onExternalDragHoverChanged: { [weak self] active in
+            onExternalDragHoverChanged: { [weak self] active, pasteboardTypes in
                 guard presentationStyle == .island else { return }
-                self?.handleIslandPanelExternalDragHoverChanged(active)
+                self?.handleIslandPanelExternalDragHoverChanged(active, pasteboardTypes: pasteboardTypes)
             },
             contentViewController: hostingController
         )
@@ -127,9 +139,16 @@ extension ShelfWindowController {
 
         panel.onKeyDown = { [weak self] event in
             guard let self else { return false }
-            let targetModule: IslandModuleID = presentationStyle == .island
-                ? (islandActivityCoordinator.focusedZone == .folders ? .folders : .shelf)
-                : islandActivityCoordinator.selectedModule
+            let targetModule: IslandModuleID
+            if presentationStyle == .island {
+                let hasShelf = islandModules.islandModuleRegistry.isEnabled(.shelf)
+                let hasFolders = islandModules.islandModuleRegistry.isEnabled(.folders)
+                targetModule = (hasFolders && (!hasShelf || islandActivityCoordinator.focusedZone == .folders))
+                    ? .folders
+                    : .shelf
+            } else {
+                targetModule = islandActivityCoordinator.selectedModule
+            }
             return keyboardRouter.handle(event, in: panel, isIsland: presentationStyle == .island,
                                          module: targetModule)
         }

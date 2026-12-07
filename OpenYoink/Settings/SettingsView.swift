@@ -372,7 +372,9 @@ private struct TriggerSettingsTab: View {
                 .accessibilityIdentifier("settings.islandHoverCollapseDelay")
 
                 Toggle("Expand Island when dragging files near the top", isOn: $settings.islandDragApproachEnabled)
-                    .disabled(!settings.islandEnabled)
+                    .disabled(
+                        !IslandDragRevealPolicy.canRevealOnDirectPanelDrag(settings.islandDragRevealInput)
+                    )
                     .accessibilityIdentifier("settings.islandDragApproach")
                 Text("Dragging files near the top expands immediately. Moving the cursor back inside within the collapse delay keeps the Island open. Clicking Island always works.")
                     .font(.caption).foregroundStyle(.secondary)

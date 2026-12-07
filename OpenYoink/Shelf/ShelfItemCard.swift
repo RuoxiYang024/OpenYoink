@@ -70,6 +70,8 @@ struct ShelfItemCard: View {
     var onCopy: (() -> Void)?
     var onStack: (() -> Void)?
     var onUnstack: (() -> Void)?
+    /// Double-click open behavior for `.stack` cards (expand without Quick Look).
+    var onOpenStack: (() -> Void)?
     /// Runtime-only import/export state appended to the VoiceOver label.
     var transferStatus: TransferItemAccessibilityStatus?
     /// The item whose thumbnail is shown; a stack passes its first file child.
@@ -96,6 +98,7 @@ struct ShelfItemCard: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.shelfPresentationStyle) private var presentationStyle
     @Environment(\.shelfSelectionMode) private var selectionMode
+    @Environment(\.shelfHideAction) private var shelfHideAction
     @Environment(SettingsStore.self) private var settings
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -116,6 +119,7 @@ struct ShelfItemCard: View {
          onCopy: (() -> Void)? = nil,
          onStack: (() -> Void)? = nil,
          onUnstack: (() -> Void)? = nil,
+         onOpenStack: (() -> Void)? = nil,
          transferStatus: TransferItemAccessibilityStatus? = nil,
          thumbnailItem: ShelfItem? = nil,
          dragContentsProvider: ((ShelfItem) -> DragOutContents)? = nil) {
@@ -128,6 +132,7 @@ struct ShelfItemCard: View {
         self.onCopy = onCopy
         self.onStack = onStack
         self.onUnstack = onUnstack
+        self.onOpenStack = onOpenStack
         self.transferStatus = transferStatus
         self.thumbnailItem = thumbnailItem
         self.dragContentsProvider = dragContentsProvider
@@ -165,7 +170,7 @@ struct ShelfItemCard: View {
                     onClick: { additive in onSelect(selectionMode || additive) },
                     onDoubleClick: {
                         guard !selectionMode else { return }
-                        quickLookCoordinator?.toggle(contextItem: item)
+                        openPrimaryAction()
                     },
                     onDragBegin: { sourceView, event in
                         guard let dragOutController else { return }
@@ -196,6 +201,14 @@ struct ShelfItemCard: View {
                 Button(action.title, action: action.perform)
             }
         }
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            guard item.availability != .available, !selectionMode else { return }
+            if item.kind == .stack {
+                onOpenStack?()
+            } else {
+                onRecover?()
+            }
+        })
         .simultaneousGesture(TapGesture().onEnded {
             guard item.availability != .available else { return }
             onSelect(selectionMode || NSEvent.modifierFlags.contains(.command))
@@ -581,17 +594,40 @@ struct ShelfItemCard: View {
         let perform: () -> Void
     }
 
+    private var quickLookOrigin: QuickLookOrigin {
+        presentationStyle == .island ? .island : .classic
+    }
+
+    private func openPrimaryAction() {
+        if item.kind == .stack {
+            onOpenStack?()
+            return
+        }
+        guard let fileServices else { return }
+        let opened = ItemActions.open(
+            item,
+            bookmarkService: fileServices.bookmarks,
+            tempFileService: fileServices.tempFiles
+        )
+        if opened && presentationStyle == .island {
+            shelfHideAction?()
+        }
+    }
+
     private var cardActions: [CardAction] {
         var actions: [CardAction] = []
         if item.availability == .available {
             actions.append(CardAction(id: "preview", title: String(localized: "Quick Look"),
                                       isEnabled: quickLookCoordinator != nil && ItemActions.canQuickLook(item)) {
-                quickLookCoordinator?.toggle(contextItem: item)
+                quickLookCoordinator?.toggle(
+                    contextItem: item,
+                    origin: quickLookOrigin,
+                    behavior: .switchOrToggle
+                )
             })
             actions.append(CardAction(id: "open", title: String(localized: "Open"),
                                       isEnabled: ItemActions.canOpen(item)) {
-                guard let fileServices else { return }
-                ItemActions.open(item, bookmarkService: fileServices.bookmarks, tempFileService: fileServices.tempFiles)
+                openPrimaryAction()
             })
             actions.append(CardAction(id: "reveal", title: String(localized: "Show in Finder"),
                                       isEnabled: ItemActions.canRevealInFinder(item)) {

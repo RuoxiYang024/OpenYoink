@@ -291,14 +291,24 @@ final class SettingsStore {
         )
     }
 
-    /// Expands the Island Shelf when a drag approaches the top-center target.
-    /// Off by default so browser tab rearrangement near the menu bar remains
-    /// unobstructed; the side shelf keeps its independent edge-drag behavior.
+    /// Expands the Island when a drag approaches the top-center target and an
+    /// Island drop target (Shelf or Quick Access) is enabled. Off by default so
+    /// browser tab rearrangement near the menu bar remains unobstructed; the
+    /// side shelf keeps its independent edge-drag behavior.
     var islandDragApproachEnabled: Bool {
         didSet {
             save(islandDragApproachEnabled,
                          forKey: SettingsKeys.islandDragApproachEnabled)
         }
+    }
+
+    var islandDragRevealInput: IslandDragRevealPolicy.Input {
+        .init(
+            islandEnabled: islandEnabled,
+            shelfEnabled: isIslandModuleEnabled(.shelf),
+            foldersEnabled: isIslandModuleEnabled(.folders),
+            dragApproachEnabled: islandDragApproachEnabled
+        )
     }
 
     var islandTimerEnabled: Bool {

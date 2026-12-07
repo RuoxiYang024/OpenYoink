@@ -312,6 +312,8 @@ private struct FavoriteFolderTile: View {
     @Environment(FavoriteFolderDropCoordinator.self) private var copyCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shelfHideAction) private var shelfHideAction
+    @Environment(\.panelFocusAction) private var panelFocusAction
+    @Environment(\.quickLookCoordinator) private var quickLookCoordinator
 
     @State private var isHovering = false
     @State private var activePanel: NSOpenPanel?
@@ -361,7 +363,18 @@ private struct FavoriteFolderTile: View {
                 withAnimation(.easeOut(duration: 0.13)) { isHovering = hovering }
             }
         }
-        .gesture(clickGesture)
+        .onTapGesture(count: 2) {
+            onInteract?()
+            store.select(item.id)
+            if store.open(item.id) {
+                shelfHideAction?()
+            }
+        }
+        .simultaneousGesture(TapGesture(count: 1).onEnded {
+            onInteract?()
+            panelFocusAction?()
+            store.select(item.id)
+        })
         .draggable(item.id.uuidString)
         .dropDestination(for: String.self) { values, _ in
             guard let sourceRawValue = values.first,
@@ -376,24 +389,6 @@ private struct FavoriteFolderTile: View {
         .accessibilityHint(Text("Double-click to open"))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .help(Text(item.lastKnownPath))
-    }
-
-    private var clickGesture: some Gesture {
-        TapGesture(count: 2)
-            .exclusively(before: TapGesture(count: 1))
-            .onEnded { result in
-                onInteract?()
-                NSApp.currentEvent?.window?.makeKey()
-                switch result {
-                case .first:
-                    store.select(item.id)
-                    if store.open(item.id) {
-                        shelfHideAction?()
-                    }
-                case .second:
-                    store.select(item.id)
-                }
-            }
     }
 
     private var tileBackground: some View {
@@ -415,6 +410,20 @@ private struct FavoriteFolderTile: View {
 
     @ViewBuilder
     private var contextMenu: some View {
+        Button("Quick Look") {
+            onInteract?()
+            store.select(item.id)
+            guard let plan = store.previewPlan(for: item.id) else { return }
+            quickLookCoordinator?.toggle(
+                descriptors: plan.descriptors,
+                initialIndex: plan.initialIndex,
+                origin: .island,
+                kind: .favoriteFolders,
+                behavior: .switchOrToggle
+            )
+        }
+        .disabled(quickLookCoordinator == nil || isUnavailable)
+
         Button("Open") {
             store.select(item.id)
             if store.open(item.id) {

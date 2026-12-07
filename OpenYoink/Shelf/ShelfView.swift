@@ -14,6 +14,10 @@ private struct ShelfSelectionModeEnvironmentKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PanelFocusActionEnvironmentKey: EnvironmentKey {
+    static var defaultValue: (@MainActor () -> Void)? { nil }
+}
+
 private struct ShelfFocusActionEnvironmentKey: EnvironmentKey {
     static var defaultValue: (@MainActor () -> Void)? { nil }
 }
@@ -26,6 +30,11 @@ extension EnvironmentValues {
     var shelfUserRemovalAction: (@MainActor (@MainActor () -> Void) -> Void)? {
         get { self[ShelfUserRemovalActionEnvironmentKey.self] }
         set { self[ShelfUserRemovalActionEnvironmentKey.self] = newValue }
+    }
+    /// Makes the hosting panel key without reassigning `focusedZone`.
+    var panelFocusAction: (@MainActor () -> Void)? {
+        get { self[PanelFocusActionEnvironmentKey.self] }
+        set { self[PanelFocusActionEnvironmentKey.self] = newValue }
     }
     var shelfFocusAction: (@MainActor () -> Void)? {
         get { self[ShelfFocusActionEnvironmentKey.self] }

@@ -253,6 +253,48 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         )
     }
 
+    func testPreviewPlanIncludesReachableFavoritesInOrderWithTargetIndex() throws {
+        let first = try makeTemporaryDirectory()
+        let second = try makeTemporaryDirectory()
+        let file = first.appendingPathComponent("note.txt")
+        try "hello".write(to: file, atomically: true, encoding: .utf8)
+
+        let store = makeStore()
+        _ = store.addFolders([first, file, second])
+        let targetID = store.items[1].id
+
+        let plan = try XCTUnwrap(store.previewPlan(for: targetID))
+        XCTAssertEqual(plan.initialIndex, 1)
+        XCTAssertEqual(
+            plan.descriptors.map(\.id),
+            store.items.map { QuickLookSourceID.favoriteFolder($0.id) }
+        )
+    }
+
+    func testPreviewPlanMarksMissingTargetUnavailableAndSkipsUnreachableSibling() throws {
+        let reachable = try makeTemporaryDirectory()
+        let missing = try makeTemporaryDirectory()
+
+        let store = makeStore()
+        _ = store.addFolders([reachable, missing])
+        let reachableID = store.items[0].id
+        let missingID = store.items[1].id
+
+        try FileManager.default.removeItem(at: missing)
+
+        // Targeting the reachable item silently skips the deleted sibling without setting an error notice.
+        let reachablePlan = try XCTUnwrap(store.previewPlan(for: reachableID))
+        XCTAssertEqual(reachablePlan.descriptors.map(\.id), [.favoriteFolder(reachableID)])
+        XCTAssertEqual(reachablePlan.initialIndex, 0)
+        XCTAssertNil(store.noticeMessage)
+
+        // Targeting the deleted item marks it unavailable, reports a notice, and returns nil.
+        XCTAssertNil(store.previewPlan(for: missingID))
+        XCTAssertTrue(store.isUnavailable(missingID))
+        XCTAssertTrue(store.noticeIsError)
+        XCTAssertNotNil(store.noticeMessage)
+    }
+
     private func makeStore(
         opener: (any FavoriteFolderOpening)? = nil
     ) -> FavoriteFoldersStore {

@@ -228,6 +228,125 @@ final class IslandActivityCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isShowingModuleLibrary)
     }
 
+    func testBeginDragWithFoldersTargetPreservesEnabledModuleAfterImport() {
+        let coordinator = IslandActivityCoordinator()
+        coordinator.show(module: .timer)
+        coordinator.collapse()
+
+        coordinator.beginDrag(targetModule: .folders)
+        XCTAssertEqual(coordinator.selectedModule, .folders)
+        XCTAssertEqual(coordinator.primaryActivity()?.moduleID, .folders)
+        XCTAssertEqual(coordinator.surfaceState, .expanded)
+        XCTAssertFalse(coordinator.isShowingModuleLibrary)
+
+        coordinator.endDrag(imported: true)
+        XCTAssertEqual(coordinator.selectedModule, .folders)
+        XCTAssertEqual(coordinator.surfaceState, .expanded)
+    }
+
+    func testBeginDragClearsModuleLibraryBeforeExpanding() {
+        let coordinator = IslandActivityCoordinator()
+        coordinator.show(module: .folders)
+        coordinator.isShowingModuleLibrary = true
+
+        coordinator.beginDrag(targetModule: .folders)
+
+        XCTAssertFalse(coordinator.isShowingModuleLibrary)
+        XCTAssertEqual(coordinator.selectedModule, .folders)
+        XCTAssertEqual(coordinator.surfaceState, .expanded)
+    }
+
+    func testCancelledFoldersDragRestoresPreviousModuleAndState() {
+        let coordinator = IslandActivityCoordinator()
+        coordinator.show(module: .timer, pinned: true)
+
+        coordinator.beginDrag(targetModule: .folders)
+        XCTAssertEqual(coordinator.selectedModule, .folders)
+
+        coordinator.endDrag(imported: false)
+        XCTAssertEqual(coordinator.selectedModule, .timer)
+        XCTAssertEqual(coordinator.surfaceState, .pinned)
+    }
+
+    func testRevealPolicyMatrixForDropTargetsAndInternalDrags() {
+        let foldersOnly = IslandDragRevealPolicy.Input(
+            islandEnabled: true,
+            shelfEnabled: false,
+            foldersEnabled: true,
+            dragApproachEnabled: true
+        )
+        XCTAssertTrue(IslandDragRevealPolicy.hasDropTarget(shelfEnabled: false, foldersEnabled: true))
+        XCTAssertEqual(
+            IslandDragRevealPolicy.primaryDropTargetModule(shelfEnabled: false, foldersEnabled: true),
+            .folders
+        )
+        XCTAssertTrue(IslandDragRevealPolicy.canRevealOnDirectPanelDrag(foldersOnly))
+        XCTAssertTrue(IslandDragRevealPolicy.shouldMonitorDragApproach(foldersOnly))
+        XCTAssertTrue(IslandDragRevealPolicy.canAutoRevealOnApproach(foldersOnly))
+
+        XCTAssertEqual(
+            IslandDragRevealPolicy.primaryDropTargetModule(shelfEnabled: true, foldersEnabled: true),
+            .shelf
+        )
+
+        let noTargets = IslandDragRevealPolicy.Input(
+            islandEnabled: true,
+            shelfEnabled: false,
+            foldersEnabled: false,
+            dragApproachEnabled: true
+        )
+        XCTAssertFalse(IslandDragRevealPolicy.hasDropTarget(shelfEnabled: false, foldersEnabled: false))
+        XCTAssertNil(
+            IslandDragRevealPolicy.primaryDropTargetModule(shelfEnabled: false, foldersEnabled: false)
+        )
+        XCTAssertFalse(IslandDragRevealPolicy.canRevealOnDirectPanelDrag(noTargets))
+        XCTAssertFalse(IslandDragRevealPolicy.shouldMonitorDragApproach(noTargets))
+        XCTAssertFalse(IslandDragRevealPolicy.canAutoRevealOnApproach(noTargets))
+
+        var internalDrag = foldersOnly
+        internalDrag.internalDragSessionsInFlight = 1
+        XCTAssertTrue(IslandDragRevealPolicy.shouldMonitorDragApproach(internalDrag))
+        XCTAssertFalse(IslandDragRevealPolicy.canAutoRevealOnApproach(internalDrag))
+
+        var approachOff = foldersOnly
+        approachOff.dragApproachEnabled = false
+        XCTAssertTrue(IslandDragRevealPolicy.canRevealOnDirectPanelDrag(approachOff))
+        XCTAssertFalse(IslandDragRevealPolicy.shouldMonitorDragApproach(approachOff))
+        XCTAssertFalse(IslandDragRevealPolicy.canAutoRevealOnApproach(approachOff))
+    }
+
+    func testRevealPolicyPasteboardTypeFilter() {
+        XCTAssertTrue(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [.fileURL], shelfEnabled: true, foldersEnabled: false
+        ))
+        XCTAssertTrue(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [.string], shelfEnabled: true, foldersEnabled: false
+        ))
+        XCTAssertFalse(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [], shelfEnabled: true, foldersEnabled: true
+        ))
+
+        XCTAssertTrue(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [.fileURL], shelfEnabled: false, foldersEnabled: true
+        ))
+        XCTAssertTrue(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [PasteboardTypes.legacyFilenames], shelfEnabled: false, foldersEnabled: true
+        ))
+        XCTAssertFalse(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [.string], shelfEnabled: false, foldersEnabled: true
+        ))
+        XCTAssertFalse(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [PasteboardTypes.url], shelfEnabled: false, foldersEnabled: true
+        ))
+        XCTAssertFalse(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            PasteboardTypes.filePromiseTypes, shelfEnabled: false, foldersEnabled: true
+        ))
+
+        XCTAssertFalse(IslandDragRevealPolicy.acceptsPasteboardTypes(
+            [.fileURL], shelfEnabled: false, foldersEnabled: false
+        ))
+    }
+
     private func activity(id: String, module: IslandModuleID,
                           priority: IslandActivityPriority, title: String? = nil) -> IslandActivity {
         .init(id: id, moduleID: module, priority: priority,

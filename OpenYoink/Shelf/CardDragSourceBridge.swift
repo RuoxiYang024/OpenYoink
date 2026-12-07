@@ -8,7 +8,7 @@ struct CardDragSourceBridge: NSViewRepresentable {
     /// isolation; spelling out `@MainActor` would trigger Sendable conversion
     /// checks.
     let onClick: (_ additive: Bool) -> Void
-    /// Quick Look.
+    /// Primary open action (default app, or expand for stacks).
     let onDoubleClick: () -> Void
     /// Past the threshold, with the anchor view and the current event.
     let onDragBegin: (_ sourceView: NSView, _ event: NSEvent) -> Void

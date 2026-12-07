@@ -543,4 +543,31 @@ final class SettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(SettingsStore(defaults: defaults).ignoredAppBundleIDs, ["com.apple.mail"])
     }
+
+    func testIslandDragRevealInputReflectsEnabledDropTargets() throws {
+        let (defaults, name) = try makeSuite()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = SettingsStore(defaults: defaults)
+        store.islandEnabled = true
+        store.islandDragApproachEnabled = true
+        store.dragAutoAppearMode = .off
+        store.islandShelfEnabled = false
+        store.setIslandModuleEnabled(true, id: .folders)
+
+        XCTAssertEqual(
+            store.islandDragRevealInput,
+            IslandDragRevealPolicy.Input(
+                islandEnabled: true,
+                shelfEnabled: false,
+                foldersEnabled: true,
+                dragApproachEnabled: true
+            )
+        )
+        XCTAssertTrue(IslandDragRevealPolicy.shouldMonitorDragApproach(store.islandDragRevealInput))
+
+        store.setIslandModuleEnabled(false, id: .folders)
+        XCTAssertFalse(store.islandDragRevealInput.foldersEnabled)
+        XCTAssertFalse(IslandDragRevealPolicy.shouldMonitorDragApproach(store.islandDragRevealInput))
+    }
 }
