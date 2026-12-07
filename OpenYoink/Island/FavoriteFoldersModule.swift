@@ -210,6 +210,7 @@ final class FavoriteFoldersStore {
     @ObservationIgnored private let persistence: FavoriteFoldersPersistenceController?
     @ObservationIgnored private let bookmarkService: BookmarkService
     @ObservationIgnored private let opener: any FavoriteFolderOpening
+    @ObservationIgnored private let revealer: ([URL]) -> Void
     @ObservationIgnored private var hasLoaded = false
 
     init(
@@ -217,12 +218,14 @@ final class FavoriteFoldersStore {
         persistence: FavoriteFoldersPersistenceController? = nil,
         bookmarkService: BookmarkService,
         opener: any FavoriteFolderOpening = SystemFavoriteFolderOpener(),
+        revealer: @escaping ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) },
         itemsAreLoaded: Bool = false
     ) {
         self.items = items
         self.persistence = persistence
         self.bookmarkService = bookmarkService
         self.opener = opener
+        self.revealer = revealer
         self.hasLoaded = itemsAreLoaded
     }
 
@@ -346,6 +349,29 @@ final class FavoriteFoldersStore {
     func openSelected() -> Bool {
         guard let selectedID else { return false }
         return open(selectedID)
+    }
+
+    @discardableResult
+    func revealSelectedInFinder() -> Bool {
+        guard let selectedID else { return false }
+        return revealInFinder(selectedID)
+    }
+
+    @discardableResult
+    func revealInFinder(_ id: UUID) -> Bool {
+        guard let url = resolveURL(for: id, refreshStaleBookmark: true) else {
+            return false
+        }
+        let didStartAccess = bookmarkService.startAccessing(url)
+        defer {
+            if didStartAccess {
+                bookmarkService.stopAccessing(url)
+            }
+        }
+        revealer([url])
+        unavailableIDs.remove(id)
+        noticeMessage = nil
+        return true
     }
 
     @discardableResult

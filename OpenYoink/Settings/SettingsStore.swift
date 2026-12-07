@@ -624,8 +624,9 @@ final class SettingsStore {
         )
         let resolvedIslandTimerEnabled = defaults.bool(forKey: SettingsKeys.islandTimerEnabled)
         systemExitIPProbeEnabled = defaults.bool(forKey: SettingsKeys.systemExitIPProbeEnabled)
-        islandDisplayStyle = defaults.string(forKey: SettingsKeys.islandDisplayStyle)
-            .flatMap(IslandDisplayStyle.init(rawValue:)) ?? .automatic
+        let rawDisplayStyle = defaults.string(forKey: SettingsKeys.islandDisplayStyle)
+            .flatMap(IslandDisplayStyle.init(rawValue:))
+        islandDisplayStyle = (rawDisplayStyle == .floating) ? .floating : .notch
         islandFloatingIdleStyle = defaults.string(forKey: SettingsKeys.islandFloatingIdleStyle)
             .flatMap(IslandFloatingIdleStyle.init(rawValue:)) ?? .dot
         islandModuleConfiguration = migration.resolveModules(

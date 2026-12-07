@@ -1190,23 +1190,6 @@
         }
       }
     },
-    "Always extends seamlessly from the very top edge of the screen with inward notch corners, even on non-notch displays.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always extends seamlessly from the very top edge of the screen with inward notch corners, even on non-notch displays."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始终紧贴屏幕最顶端向下无缝伸出（带内凹刘海耳翼），在非刘海屏上同样生效。"
-          }
-        }
-      }
-    },
     "Amber": {
       "localizations": {
         "en": {
@@ -1368,23 +1351,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移出时自动收起侧边暂存架"
-          }
-        }
-      }
-    },
-    "Automatic (Match Display)": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic (Match Display)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动（跟随当前屏幕）"
           }
         }
       }
@@ -4302,6 +4268,23 @@
         }
       }
     },
+    "Extends seamlessly from the very top edge of the screen with no gap on both notched and non-notch displays, automatically reserving camera clearance only when a physical notch is present.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extends seamlessly from the very top edge of the screen with no gap on both notched and non-notch displays, automatically reserving camera clearance only when a physical notch is present."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无论本机有无刘海，都紧贴屏幕最顶端无缝伸出（零缝隙）；有物理刘海时自动避让摄像头，无刘海时紧凑贴顶不浪费顶部留白。"
+          }
+        }
+      }
+    },
     "Extra Edge Highlight": {
       "localizations": {
         "en": {
@@ -6196,23 +6179,6 @@
         }
       }
     },
-    "Matches the active display: attached to the top edge on notched Macs, floating below the menu bar otherwise.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matches the active display: attached to the top edge on notched Macs, floating below the menu bar otherwise."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跟随当前屏幕硬件：刘海屏贴顶伸出，非刘海屏在状态栏下方悬浮显示。"
-          }
-        }
-      }
-    },
     "Material and Theme": {
       "localizations": {
         "en": {
@@ -6950,23 +6916,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未选择"
-          }
-        }
-      }
-    },
-    "Notch (Top-Attached)": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notch (Top-Attached)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "贴顶刘海式（从屏幕顶部伸出）"
           }
         }
       }
@@ -11603,6 +11552,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "顶部拖拽展开默认关闭，避免挡住浏览器标签页。随时可以点击灵动岛展开。"
+          }
+        }
+      }
+    },
+    "Top-Attached (Auto-Adapt Notch)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top-Attached (Auto-Adapt Notch)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "贴顶伸出（自动适配有无刘海）"
           }
         }
       }

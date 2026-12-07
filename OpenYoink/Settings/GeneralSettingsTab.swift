@@ -111,8 +111,7 @@ struct GeneralSettingsTab: View {
 
                 if settings.islandEnabled {
                     Picker("Island style", selection: $settings.islandDisplayStyle) {
-                        Text("Automatic (Match Display)").tag(IslandDisplayStyle.automatic)
-                        Text("Notch (Top-Attached)").tag(IslandDisplayStyle.notch)
+                        Text("Top-Attached (Auto-Adapt Notch)").tag(IslandDisplayStyle.notch)
                         Text("Floating (Below Menu Bar)").tag(IslandDisplayStyle.floating)
                     }
                     .pickerStyle(.menu)
@@ -261,10 +260,8 @@ struct GeneralSettingsTab: View {
 
     private var islandStyleDescription: String {
         switch settings.islandDisplayStyle {
-        case .automatic:
-            String(localized: "Matches the active display: attached to the top edge on notched Macs, floating below the menu bar otherwise.")
-        case .notch:
-            String(localized: "Always extends seamlessly from the very top edge of the screen with inward notch corners, even on non-notch displays.")
+        case .automatic, .notch:
+            String(localized: "Extends seamlessly from the very top edge of the screen with no gap on both notched and non-notch displays, automatically reserving camera clearance only when a physical notch is present.")
         case .floating:
             String(localized: "Always appears as a floating rounded card below the menu bar, even on displays with a physical notch.")
         }

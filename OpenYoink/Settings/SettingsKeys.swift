@@ -64,7 +64,7 @@ enum SettingsKeys {
             islandDragApproachEnabled: true,
             islandTimerEnabled: true,
             systemExitIPProbeEnabled: true,
-            islandDisplayStyle: IslandDisplayStyle.automatic.rawValue,
+            islandDisplayStyle: IslandDisplayStyle.notch.rawValue,
             islandFloatingIdleStyle: IslandFloatingIdleStyle.dot.rawValue,
             shelfWidth: 320.0,
             shelfEdgeOffset: 0.5,
