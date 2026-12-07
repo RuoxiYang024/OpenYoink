@@ -195,16 +195,14 @@ struct IslandCompactSystemBar: View {
                         systemImage: "cpu",
                         label: "CPU",
                         value: SystemStatusFormatting.percent(snapshot.cpuUsage, compact: true),
-                        severity: .normal,
-                        flexible: false
+                        severity: .normal
                     )
                     barDivider
                     compactMetric(
                         systemImage: "memorychip",
                         label: "Memory",
                         value: SystemStatusFormatting.memoryPercent(snapshot),
-                        severity: snapshot.memorySeverity,
-                        flexible: false
+                        severity: snapshot.memorySeverity
                     )
                     barDivider
                     if settings.systemExitIPProbeEnabled {
@@ -213,8 +211,7 @@ struct IslandCompactSystemBar: View {
                             label: nil,
                             value: SystemStatusFormatting.exitIPCompact(exitIPService.state),
                             severity: .normal,
-                            monospaced: false,
-                            flexible: true
+                            monospaced: false
                         )
                         .help(Text(SystemStatusFormatting.exitIPDetail(exitIPService.state) ?? ""))
                     } else {
@@ -222,8 +219,7 @@ struct IslandCompactSystemBar: View {
                             systemImage: "network",
                             label: nil,
                             value: SystemStatusFormatting.networkDownload(snapshot, compact: true),
-                            severity: .normal,
-                            flexible: true
+                            severity: .normal
                         )
                     }
                     barDivider
@@ -231,8 +227,7 @@ struct IslandCompactSystemBar: View {
                         systemImage: "internaldrive",
                         label: nil,
                         value: SystemStatusFormatting.bytes(snapshot.diskAvailableBytes, compact: true),
-                        severity: snapshot.diskSeverity,
-                        flexible: false
+                        severity: snapshot.diskSeverity
                     )
 
                     if let thermalColor = snapshot.thermalSeverity.indicatorColor {
@@ -309,8 +304,7 @@ struct IslandCompactSystemBar: View {
         label: LocalizedStringKey?,
         value: String,
         severity: SystemMetricSeverity,
-        monospaced: Bool = true,
-        flexible: Bool = false
+        monospaced: Bool = true
     ) -> some View {
         let tint = severity.indicatorColor
         return HStack(spacing: 4) {
@@ -329,7 +323,7 @@ struct IslandCompactSystemBar: View {
                 .foregroundStyle(tint ?? Color.white.opacity(0.92))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
             if let tint {
                 Circle()
                     .fill(tint)
@@ -337,13 +331,8 @@ struct IslandCompactSystemBar: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 6)
-        .frame(
-            minWidth: flexible ? 0 : nil,
-            maxWidth: flexible ? .infinity : nil
-        )
-        .fixedSize(horizontal: !flexible, vertical: false)
-        .layoutPriority(flexible ? 0 : 1)
+        .padding(.horizontal, 4)
+        .frame(minWidth: 0, maxWidth: .infinity)
     }
 
     private var expandedDetails: some View {
