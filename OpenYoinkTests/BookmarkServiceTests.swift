@@ -106,4 +106,21 @@ final class BookmarkServiceTests: XCTestCase {
 
         XCTAssertEqual(content, "sample content")
     }
+
+    func testUnsandboxedModeCreatesResolvesAndHandlesLegacyBookmarksCleanly() throws {
+        let fileURL = try makeTempFile(named: "unsandboxed.txt")
+        let unsandboxed = BookmarkService(usesSecurityScopedBookmarks: false)
+
+        let plainBookmark = try unsandboxed.createBookmark(for: fileURL)
+        let resolvedPlain = try unsandboxed.resolve(plainBookmark)
+        XCTAssertEqual(normalizedPath(resolvedPlain.url), normalizedPath(fileURL))
+        XCTAssertFalse(unsandboxed.startAccessing(resolvedPlain.url))
+        unsandboxed.stopAccessing(resolvedPlain.url)
+
+        // Unsandboxed resolution must also resolve bookmarks created by the sandboxed edition.
+        if let scopedBookmark = try? BookmarkService(usesSecurityScopedBookmarks: true).createBookmark(for: fileURL) {
+            let resolvedLegacy = try unsandboxed.resolve(scopedBookmark)
+            XCTAssertEqual(normalizedPath(resolvedLegacy.url), normalizedPath(fileURL))
+        }
+    }
 }

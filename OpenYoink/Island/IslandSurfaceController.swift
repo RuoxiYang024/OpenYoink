@@ -643,9 +643,16 @@ final class IslandSurfaceController: NSObject {
             configuration: settings.islandModuleConfiguration,
             isActive: true
         )
+        modules.exitIPLocationService.apply(
+            enabled: settings.islandEnabled
+                && islandModuleRegistry.isEnabled(.system)
+                && settings.systemExitIPProbeEnabled,
+            languagePreference: settings.language
+        )
     }
 
     private func stopIslandModules() {
+        modules.exitIPLocationService.stop()
         islandModuleContainer.stopAll()
     }
 

@@ -161,6 +161,13 @@ struct GeneralSettingsTab: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         case .system:
+                            Toggle("Show exit IP location in System Status",
+                                   isOn: $settings.systemExitIPProbeEnabled)
+                                .disabled(!settings.isIslandModuleEnabled(.system))
+                                .accessibilityIdentifier("settings.systemExitIPProbe")
+                            Text("Queries a lightweight GeoIP endpoint only on launch or network/proxy changes (never polled).")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             Text("System status is read-only and never terminates apps, cleans disks, controls fans, or reads private sensors.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

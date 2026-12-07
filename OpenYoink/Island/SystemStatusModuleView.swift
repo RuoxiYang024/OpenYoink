@@ -29,6 +29,60 @@ private enum SystemStatusFormatting {
         return "\(ByteCountFormatter.string(fromByteCount: Int64(used), countStyle: .memory)) / \(ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .memory))"
     }
 
+    static func memoryBreakdown(_ snapshot: SystemSnapshot) -> String? {
+        if let app = snapshot.memoryAppBytes, let compressed = snapshot.memoryCompressedBytes {
+            return String(
+                localized: "App \(memoryBytes(app, compact: true)) · Comp \(memoryBytes(compressed, compact: true))"
+            )
+        }
+        return pressureTitle(snapshot.memoryPressure)
+    }
+
+    static func wiredMemoryDetail(_ snapshot: SystemSnapshot) -> String? {
+        guard let wired = snapshot.memoryWiredBytes else { return nil }
+        return String(localized: "Wired \(memoryBytes(wired, compact: true))")
+    }
+
+    static func memoryBytes(_ value: UInt64?, compact: Bool = false) -> String {
+        guard let value else {
+            return compact ? "--" : String(localized: "Not Available")
+        }
+        return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .memory)
+    }
+
+    static func exitIPCompact(_ state: ExitIPProbeState) -> String {
+        switch state {
+        case .resolved(let location):
+            return ExitIPLocationFormatter.compactLabel(for: location)
+        case .probing(let previous):
+            return previous.map(ExitIPLocationFormatter.compactLabel)
+                ?? String(localized: "Probing…")
+        case .offline:
+            return String(localized: "Offline")
+        case .unavailable(let previous):
+            return previous.map(ExitIPLocationFormatter.compactLabel) ?? "--"
+        case .disabled:
+            return "--"
+        }
+    }
+
+    static func exitIPDetail(_ state: ExitIPProbeState) -> String? {
+        switch state {
+        case .resolved(let location):
+            return ExitIPLocationFormatter.detailLabel(for: location)
+        case .probing(let previous):
+            return previous.map(ExitIPLocationFormatter.detailLabel)
+                ?? String(localized: "Probing…")
+        case .offline:
+            return String(localized: "Offline")
+        case .unavailable(let previous):
+            return previous.map(ExitIPLocationFormatter.detailLabel)
+                ?? String(localized: "Not Available")
+        case .disabled:
+            return nil
+        }
+    }
+
     static func networkDownload(_ snapshot: SystemSnapshot, compact: Bool = false) -> String {
         guard let down = snapshot.networkDownloadBytesPerSecond,
               snapshot.networkUploadBytesPerSecond != nil else {
@@ -117,6 +171,8 @@ private enum SystemStatusFormatting {
 /// values and status dots, and expands inline details on click.
 struct IslandCompactSystemBar: View {
     @Environment(SystemStatusModuleStore.self) private var store
+    @Environment(ExitIPLocationService.self) private var exitIPService
+    @Environment(SettingsStore.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var isExpanded: Bool
     @State private var isBarHovering = false
@@ -149,12 +205,24 @@ struct IslandCompactSystemBar: View {
                         severity: snapshot.memorySeverity
                     )
                     barDivider
-                    compactMetric(
-                        systemImage: "network",
-                        label: nil,
-                        value: SystemStatusFormatting.networkDownload(snapshot, compact: true),
-                        severity: .normal
-                    )
+                    if settings.systemExitIPProbeEnabled {
+                        compactMetric(
+                            systemImage: "globe",
+                            label: nil,
+                            value: SystemStatusFormatting.exitIPCompact(exitIPService.state),
+                            severity: .normal,
+                            monospaced: false
+                        )
+                        .layoutPriority(1)
+                        .help(Text(SystemStatusFormatting.exitIPDetail(exitIPService.state) ?? ""))
+                    } else {
+                        compactMetric(
+                            systemImage: "network",
+                            label: nil,
+                            value: SystemStatusFormatting.networkDownload(snapshot, compact: true),
+                            severity: .normal
+                        )
+                    }
                     barDivider
                     compactMetric(
                         systemImage: "internaldrive",
@@ -236,7 +304,8 @@ struct IslandCompactSystemBar: View {
         systemImage: String,
         label: LocalizedStringKey?,
         value: String,
-        severity: SystemMetricSeverity
+        severity: SystemMetricSeverity,
+        monospaced: Bool = true
     ) -> some View {
         let tint = severity.indicatorColor
         return HStack(spacing: 4) {
@@ -250,11 +319,11 @@ struct IslandCompactSystemBar: View {
                     .lineLimit(1)
             }
             Text(value)
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 11.5, weight: .semibold, design: monospaced ? .rounded : .default))
                 .monospacedDigit()
                 .foregroundStyle(tint ?? Color.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
             if let tint {
                 Circle()
                     .fill(tint)
@@ -271,10 +340,11 @@ struct IslandCompactSystemBar: View {
                 detailPill(
                     title: "Memory",
                     value: SystemStatusFormatting.memorySummary(snapshot),
-                    subtitle: SystemStatusFormatting.pressureTitle(snapshot.memoryPressure),
+                    subtitle: SystemStatusFormatting.memoryBreakdown(snapshot),
                     systemImage: "memorychip",
                     severity: snapshot.memorySeverity
                 )
+                networkDetailPill
                 detailPill(
                     title: "Battery",
                     value: SystemStatusFormatting.batterySummary(snapshot),
@@ -287,17 +357,28 @@ struct IslandCompactSystemBar: View {
                     value: SystemStatusFormatting.thermalTitle(snapshot.thermalStatus),
                     subtitle: snapshot.isLowPowerModeEnabled
                         ? String(localized: "Low Power Mode")
-                        : SystemStatusFormatting.networkUpload(snapshot),
+                        : SystemStatusFormatting.wiredMemoryDetail(snapshot),
                     systemImage: "thermometer.medium",
                     severity: snapshot.thermalSeverity
                 )
             }
-            .frame(height: 48)
+            .frame(height: 52)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Highest usage applications")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.48))
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 7) {
+                    Text("Highest memory applications")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.48))
+                    Spacer(minLength: 4)
+                    Text("CPU")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.36))
+                        .frame(width: 36, alignment: .trailing)
+                    Text("Memory")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.36))
+                        .frame(width: 58, alignment: .trailing)
+                }
 
                 if snapshot.topApplications.isEmpty {
                     Text("Not Available")
@@ -307,24 +388,30 @@ struct IslandCompactSystemBar: View {
                 } else {
                     ScrollView(.vertical, showsIndicators: true) {
                         LazyVStack(spacing: 2) {
-                            ForEach(snapshot.topApplications.prefix(6)) { application in
+                            ForEach(snapshot.topApplications.prefix(8)) { application in
                                 HStack(spacing: 7) {
                                     SystemStatusFormatting.applicationIcon(application, size: 14)
                                     Text(application.name)
                                         .font(.system(size: 10.5, weight: .medium))
                                         .foregroundStyle(.white.opacity(0.86))
                                         .lineLimit(1)
+                                    if application.processCount > 1 {
+                                        Text("×\(application.processCount)")
+                                            .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.white.opacity(0.38))
+                                    }
                                     Spacer(minLength: 4)
                                     Text(SystemStatusFormatting.percent(application.cpuUsage, compact: true))
                                         .font(.system(size: 10, design: .rounded))
                                         .monospacedDigit()
                                         .foregroundStyle(.white.opacity(0.60))
                                         .frame(width: 36, alignment: .trailing)
-                                    Text(SystemStatusFormatting.bytes(application.memoryBytes.map(Int64.init), compact: true))
+                                    Text(SystemStatusFormatting.memoryBytes(application.memoryBytes, compact: true))
                                         .font(.system(size: 10, design: .rounded))
                                         .monospacedDigit()
-                                        .foregroundStyle(.white.opacity(0.60))
-                                        .frame(width: 54, alignment: .trailing)
+                                        .foregroundStyle(.white.opacity(0.76))
+                                        .frame(width: 58, alignment: .trailing)
                                 }
                                 .frame(height: 18)
                             }
@@ -335,7 +422,7 @@ struct IslandCompactSystemBar: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity)
-            .frame(height: 84, alignment: .top)
+            .frame(height: 116, alignment: .top)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.white.opacity(0.038))
@@ -347,6 +434,56 @@ struct IslandCompactSystemBar: View {
         }
         .frame(height: IslandGeometryResolver.systemDetailsExtraHeight - 8, alignment: .top)
         .clipped()
+    }
+
+    private var networkDetailPill: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: "network")
+                    .foregroundStyle(Color.white.opacity(0.46))
+                Text("Network")
+                    .foregroundStyle(Color.white.opacity(0.46))
+                Spacer(minLength: 0)
+                if settings.systemExitIPProbeEnabled {
+                    Button {
+                        exitIPService.refreshNow()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(exitIPService.state.isProbing ? 0.85 : 0.48))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(exitIPService.state.isProbing)
+                    .help(Text("Refresh exit IP location"))
+                    .accessibilityLabel(Text("Refresh exit IP location"))
+                }
+            }
+            .font(.system(size: 8.5, weight: .semibold))
+            Text(SystemStatusFormatting.networkDownload(snapshot, compact: true))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.white.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(SystemStatusFormatting.networkUpload(snapshot) ?? "↑ --")
+                .font(.system(size: 8.5, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.white.opacity(0.46))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.045))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(IslandVisualStyle.hairline, lineWidth: 0.75)
+                }
+        }
+        .help(Text(SystemStatusFormatting.exitIPDetail(exitIPService.state) ?? ""))
     }
 
     private func detailPill(
@@ -534,7 +671,7 @@ struct IslandSystemStatusView: View {
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.white.opacity(0.62))
                                     .frame(width: 42, alignment: .trailing)
-                                Text(SystemStatusFormatting.bytes(application.memoryBytes.map(Int64.init)))
+                                Text(SystemStatusFormatting.memoryBytes(application.memoryBytes))
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.white.opacity(0.62))
                                     .frame(width: 58, alignment: .trailing)

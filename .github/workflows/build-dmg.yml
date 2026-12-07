@@ -1,9 +1,9 @@
-name: Build Slim OpenYoink DMG
+name: Build Slim Local OpenYoink DMG
 
 on:
   push:
     branches:
-      - custom/slim-deck
+      - custom/slim-local
   workflow_dispatch:
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
             DEVELOPMENT_TEAM="" \
             ENABLE_HARDENED_RUNTIME=NO
 
-      - name: Build Release archive (ad-hoc signed)
+      - name: Build Release archive (ad-hoc signed, local unsandboxed)
         run: |
           xcodebuild build \
             -project Open-Yoink.xcodeproj \
@@ -46,7 +46,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM=""
 
-      - name: Verify slim app bundle & entitlements
+      - name: Verify local slim app bundle & entitlements
         run: |
           APP="build/DerivedData/Build/Products/Release/OpenYoink.app"
           test -d "$APP"
@@ -56,32 +56,31 @@ jobs:
             --entitlements OpenYoink/Resources/OpenYoink.entitlements \
             "$APP"
           codesign --verify --deep --strict "$APP"
-          ENT="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)"
+          ENT="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)"
           echo "$ENT"
-          echo "$ENT" | grep -q "com.apple.security.app-sandbox"
-          ! echo "$ENT" | grep -q "com.apple.security.network.client"
+          ! echo "$ENT" | grep -q "com.apple.security.app-sandbox"
           ! echo "$ENT" | grep -q "com.apple.security.automation.apple-events"
           ! echo "$ENT" | grep -q "mach-lookup"
 
-      - name: Package DMG
+      - name: Package Local DMG
         run: |
           APP="build/DerivedData/Build/Products/Release/OpenYoink.app"
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
           mkdir -p dist/stage
           cp -R "$APP" dist/stage/OpenYoink.app
           ln -s /Applications dist/stage/Applications
-          DMG_NAME="OpenYoink-slim-${VERSION}-arm64.dmg"
+          DMG_NAME="OpenYoink-slim-local-${VERSION}-arm64.dmg"
           DMG="dist/${DMG_NAME}"
-          hdiutil create -srcfolder dist/stage -volname "OpenYoink" -fs HFS+ \
+          hdiutil create -srcfolder dist/stage -volname "OpenYoink Local" -fs HFS+ \
             -format UDZO -imagekey zlib-level=9 -ov "$DMG"
           rm -rf dist/stage
           ls -lh "$DMG"
           (cd dist && shasum -a 256 "$DMG_NAME" | tee "${DMG_NAME}.sha256")
 
-      - name: Upload DMG artifact
+      - name: Upload Local DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenYoink-slim-dmg
+          name: OpenYoink-slim-local-dmg
           path: |
             dist/*.dmg
             dist/*.sha256

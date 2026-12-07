@@ -147,7 +147,7 @@ enum IslandGeometryResolver {
     static let islandShelfCardPadding: CGFloat = 14
     static let expandedPreferredHeight: CGFloat = 360
     static let systemBarHeight: CGFloat = 40
-    static let systemDetailsExtraHeight: CGFloat = 148
+    static let systemDetailsExtraHeight: CGFloat = 184
     /// Main Quick Access / Shelf workspace height (fits 4 rows of Quick Access
     /// tiles and 2 full rows of Shelf cards comfortably).
     static let workspaceZoneHeight: CGFloat = 296

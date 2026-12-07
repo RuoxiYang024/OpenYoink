@@ -50,17 +50,35 @@ enum BookmarkError: LocalizedError {
 /// last accessor stops, and `stopAccessingAll()` releases everything (call on
 /// termination). File-promise delegates can call this service on a background queue.
 final class BookmarkService: Sendable {
+    /// True when running inside a macOS App Sandbox container.
+    static var isAppSandboxed: Bool {
+        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    }
+
+    private let usesSecurityScopedBookmarks: Bool
     /// Open access counts keyed by URL, guarding balanced start/stop calls.
     private let accessCounts = Mutex<[URL: Int]>([:])
 
-    init() {}
+    init(usesSecurityScopedBookmarks: Bool = BookmarkService.isAppSandboxed) {
+        self.usesSecurityScopedBookmarks = usesSecurityScopedBookmarks
+    }
 
-    /// Creates a security-scoped bookmark for a file the app can currently
-    /// access (e.g. one just dropped onto the shelf). Tries read-write first
-    /// (needed for writable destinations like Quick Access folder copies), then
-    /// falls back to read-only so cross-sandbox drops (e.g. WeChat) that only
-    /// grant a read sandbox extension still receive a persistent bookmark.
+    /// Creates a bookmark for a file the app can currently access. Inside App
+    /// Sandbox, requests security-scoped access (with read-only fallback for
+    /// cross-sandbox drops such as WeChat); outside App Sandbox, creates a
+    /// standard macOS bookmark directly.
     func createBookmark(for url: URL) throws -> Data {
+        guard usesSecurityScopedBookmarks else {
+            do {
+                return try url.bookmarkData(
+                    options: [],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            } catch {
+                throw BookmarkError.creationFailed(url: url, underlying: error)
+            }
+        }
         let started = url.startAccessingSecurityScopedResource()
         defer {
             if started {
@@ -89,12 +107,17 @@ final class BookmarkService: Sendable {
     /// Resolves a bookmark. Outdated-but-resolvable bookmarks succeed with
     /// `isStale == true` (file moved; caller should re-create and store a fresh
     /// bookmark). Unresolvable bookmarks throw `BookmarkError.resolutionFailed`.
+    /// Outside App Sandbox, resolving with empty options handles both standard
+    /// bookmarks and legacy security-scoped bookmarks migrated from a container.
     func resolve(_ data: Data) throws -> ResolvedBookmark {
         var isStale = false
+        let options: URL.BookmarkResolutionOptions = usesSecurityScopedBookmarks
+            ? .withSecurityScope
+            : []
         do {
             let url = try URL(
                 resolvingBookmarkData: data,
-                options: .withSecurityScope,
+                options: options,
                 relativeTo: nil,
                 bookmarkDataIsStale: &isStale
             )
@@ -106,12 +129,10 @@ final class BookmarkService: Sendable {
 
     /// Starts accessing a security-scoped URL. Reference-counted: repeated
     /// starts for the same URL are balanced by the same number of stops.
-    /// Returns the underlying `startAccessingSecurityScopedResource` result, or
-    /// true when the URL was already started by an earlier call. Note that for
-    /// URLs inside the app's own container the underlying call may return false
-    /// while access still works — treat the result as informational.
+    /// Outside App Sandbox this is a balanced no-op returning `false`.
     @discardableResult
     func startAccessing(_ url: URL) -> Bool {
+        guard usesSecurityScopedBookmarks else { return false }
         let needsStart = accessCounts.withLock { counts -> Bool in
             let count = counts[url, default: 0]
             counts[url] = count + 1

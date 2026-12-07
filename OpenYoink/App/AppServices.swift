@@ -5,7 +5,10 @@ final class AppServices {
     private static let uiTestingDefaultsSuite = "com.weijue.OpenYoink.UITests"
 
     private static func makeSettingsDefaults() -> UserDefaults {
-        guard AppPaths.isUITesting else { return .standard }
+        guard AppPaths.isUITesting else {
+            _ = SandboxContainerMigrator.migrateIfNeeded()
+            return .standard
+        }
         guard let defaults = UserDefaults(suiteName: uiTestingDefaultsSuite) else {
             fatalError("Unable to create the isolated UI-testing defaults suite")
         }
@@ -13,6 +16,9 @@ final class AppServices {
         return defaults
     }
 
+    private let runtimeStoragePrepared: Void = {
+        _ = SandboxContainerMigrator.migrateIfNeeded()
+    }()
     let appState = AppState()
     private let persistence = PersistenceController()
     private let bookmarkService = BookmarkService()

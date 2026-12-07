@@ -347,6 +347,12 @@ final class SettingsStore {
         set { setIslandModuleEnabled(newValue, id: .timer) }
     }
 
+    /// Event-driven exit IP geolocation probe shown in System Status. Makes zero
+    /// outbound requests when disabled.
+    var systemExitIPProbeEnabled: Bool {
+        didSet { save(systemExitIPProbeEnabled, forKey: SettingsKeys.systemExitIPProbeEnabled) }
+    }
+
     /// Displays without a notch: what the collapsed Island shows while idle,
     /// so the floating pill doesn't sit on top of other apps' toolbars.
     var islandFloatingIdleStyle: IslandFloatingIdleStyle {
@@ -611,6 +617,7 @@ final class SettingsStore {
             forKey: SettingsKeys.islandDragApproachEnabled
         )
         let resolvedIslandTimerEnabled = defaults.bool(forKey: SettingsKeys.islandTimerEnabled)
+        systemExitIPProbeEnabled = defaults.bool(forKey: SettingsKeys.systemExitIPProbeEnabled)
         islandFloatingIdleStyle = defaults.string(forKey: SettingsKeys.islandFloatingIdleStyle)
             .flatMap(IslandFloatingIdleStyle.init(rawValue:)) ?? .dot
         islandModuleConfiguration = migration.resolveModules(

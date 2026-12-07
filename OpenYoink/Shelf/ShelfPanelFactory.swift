@@ -53,6 +53,7 @@ extension ShelfWindowController {
                 .environment(islandModules.islandModuleContainer)
                 .environment(islandModules.islandTimerStore)
                 .environment(islandModules.systemStatusModuleStore)
+                .environment(islandModules.exitIPLocationService)
                 .environment(islandModules.favoriteFoldersStore)
                 .environment(favoriteFolderDropCoordinator)
                 .environment(\.shelfFileServices,

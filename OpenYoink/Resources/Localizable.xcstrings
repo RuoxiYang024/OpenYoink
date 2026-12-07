@@ -4873,6 +4873,12 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拖动文件靠近顶部时会立即展开；在缓冲时长内将光标移回界面则取消缩回。点击灵动岛始终可用。" } }
       }
     },
+    "App %@ · Comp %@" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "App %@ · Comp %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用 %@ · 压缩 %@" } }
+      }
+    },
     "Auto-hide Side Shelf when pointer leaves" : {
       "extractionState" : "manual", "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto-hide Side Shelf when pointer leaves" } },
@@ -4909,10 +4915,52 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "立即（0 秒）" } }
       }
     },
+    "Highest memory applications" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Highest memory applications" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "内存占用最高的应用" } }
+      }
+    },
+    "Offline" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "离线" } }
+      }
+    },
+    "Probing…" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Probing…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "探测中…" } }
+      }
+    },
+    "Queries a lightweight GeoIP endpoint only on launch or network/proxy changes (never polled)." : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Queries a lightweight GeoIP endpoint only on launch or network/proxy changes (never polled)." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅在启动或网络/代理切换时发一次极简地理查询，不定时轮询。" } }
+      }
+    },
+    "Refresh exit IP location" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refresh exit IP location" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "刷新出口 IP 位置" } }
+      }
+    },
     "Reveal Side Shelf on hover" : {
       "extractionState" : "manual", "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Reveal Side Shelf on hover" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "悬停边缘时展开侧边暂存架" } }
+      }
+    },
+    "Show exit IP location in System Status" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show exit IP location in System Status" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在系统状态中显示出口 IP 地理位置" } }
+      }
+    },
+    "Wired %@" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wired %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "系统 %@" } }
       }
     },
     "Expand Island when dragging files near the top" : {

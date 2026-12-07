@@ -7,6 +7,7 @@ final class IslandModules {
     let islandModuleRegistry: IslandModuleRegistry
     let islandTimerStore: IslandTimerStore
     let systemStatusModuleStore: SystemStatusModuleStore
+    let exitIPLocationService: ExitIPLocationService
     let favoriteFoldersStore: FavoriteFoldersStore
     let favoriteFolderDropCoordinator: FavoriteFolderDropCoordinator
     let islandModuleContainer: IslandModuleContainer
@@ -23,6 +24,7 @@ final class IslandModules {
                 islandActivityCoordinator.surfaceState.isExpanded
             }
         )
+        let exitIPLocationService = ExitIPLocationService()
         let favoriteFoldersStore = FavoriteFoldersStore(
             persistence: FavoriteFoldersPersistenceController(),
             bookmarkService: bookmarkService
@@ -46,6 +48,7 @@ final class IslandModules {
         self.islandModuleRegistry = islandModuleRegistry
         self.islandTimerStore = islandTimerStore
         self.systemStatusModuleStore = systemStatusModuleStore
+        self.exitIPLocationService = exitIPLocationService
         self.favoriteFoldersStore = favoriteFoldersStore
         self.favoriteFolderDropCoordinator = favoriteFolderDropCoordinator
         self.timerModuleRuntime = timerModuleRuntime

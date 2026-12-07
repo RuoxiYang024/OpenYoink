@@ -78,6 +78,7 @@ final class SettingsStoreTests: XCTestCase {
         store.keepShelfOpenAfterDrop = true
         store.dragOutRemovalPolicy = .ask
         store.language = .chinese
+        store.systemExitIPProbeEnabled = false
 
         let reloaded = SettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.shelfPosition, .left)
@@ -86,6 +87,7 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.keepShelfOpenAfterDrop)
         XCTAssertEqual(reloaded.dragOutRemovalPolicy, .ask)
         XCTAssertEqual(reloaded.language, .chinese)
+        XCTAssertFalse(reloaded.systemExitIPProbeEnabled)
     }
 
     func testGeneralSettings_defaults() throws {
@@ -112,6 +114,7 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.islandHoverCollapseDelay, 0.2)
         XCTAssertTrue(store.islandDragApproachEnabled)
         XCTAssertTrue(store.islandTimerEnabled)
+        XCTAssertTrue(store.systemExitIPProbeEnabled)
         XCTAssertTrue(store.isIslandModuleEnabled(.folders))
         XCTAssertTrue(store.isIslandModulePinned(.folders))
         XCTAssertEqual(store.islandModuleConfiguration.enabledModuleIDs,

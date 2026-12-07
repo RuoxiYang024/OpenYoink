@@ -26,6 +26,7 @@ struct SystemProcessMetric: Identifiable, Codable, Sendable, Equatable {
     let bundleIdentifier: String?
     let cpuUsage: Double?
     let memoryBytes: UInt64?
+    var processCount: Int = 1
 }
 
 struct SystemBatteryMetric: Codable, Sendable, Equatable {
@@ -46,6 +47,9 @@ struct SystemSnapshot: Codable, Sendable, Equatable {
     var cpuUsage: Double?
     var memoryUsedBytes: UInt64?
     var memoryTotalBytes: UInt64?
+    var memoryAppBytes: UInt64? = nil
+    var memoryWiredBytes: UInt64? = nil
+    var memoryCompressedBytes: UInt64? = nil
     var memoryPressure: SystemMemoryPressure
     var diskAvailableBytes: Int64?
     var diskTotalBytes: Int64?
@@ -191,11 +195,140 @@ enum SystemRefreshPolicy {
     }
 }
 
-actor SystemStatusSampler: SystemStatusProviding {
-    private struct RunningApp: Sendable {
+/// Pure process-tree memory & CPU aggregator. Groups child helper/renderer
+/// processes under their nearest `.regular` GUI ancestor while keeping
+/// standalone high-usage processes (such as CLI tools or system web workers)
+/// visible.
+enum SystemProcessAggregator {
+    struct RegularAppInfo: Sendable, Equatable {
         let pid: pid_t
         let name: String
         let bundleIdentifier: String?
+    }
+
+    struct ProcessSample: Sendable, Equatable {
+        let pid: pid_t
+        let parentPID: pid_t
+        let name: String
+        let cpuUsage: Double?
+        let memoryBytes: UInt64
+    }
+
+    static func aggregate(
+        samples: [ProcessSample],
+        regularApps: [RegularAppInfo],
+        limit: Int = 8
+    ) -> [SystemProcessMetric] {
+        let regularByPID = Dictionary(uniqueKeysWithValues: regularApps.map { ($0.pid, $0) })
+        let parentByPID = Dictionary(uniqueKeysWithValues: samples.map { ($0.pid, $0.parentPID) })
+
+        struct Bucket {
+            let id: String
+            var representativePID: pid_t
+            let name: String
+            let bundleIdentifier: String?
+            var cpuUsage: Double
+            var hasCPU: Bool
+            var memoryBytes: UInt64
+            var processCount: Int
+        }
+
+        var buckets: [String: Bucket] = [:]
+
+        for sample in samples {
+            let owner = nearestRegularAncestor(
+                for: sample.pid,
+                regularByPID: regularByPID,
+                parentByPID: parentByPID
+            )
+            let key: String
+            let repPID: pid_t
+            let displayName: String
+            let bundleID: String?
+            if let owner {
+                key = owner.bundleIdentifier ?? "app:\(owner.pid)"
+                repPID = owner.pid
+                displayName = owner.name
+                bundleID = owner.bundleIdentifier
+            } else {
+                let normalizedName = sample.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                displayName = normalizedName.isEmpty ? "pid:\(sample.pid)" : normalizedName
+                key = "proc:\(displayName)"
+                repPID = sample.pid
+                bundleID = nil
+            }
+
+            if var bucket = buckets[key] {
+                bucket.memoryBytes &+= sample.memoryBytes
+                if let cpu = sample.cpuUsage {
+                    bucket.cpuUsage += cpu
+                    bucket.hasCPU = true
+                }
+                bucket.processCount += 1
+                buckets[key] = bucket
+            } else {
+                buckets[key] = Bucket(
+                    id: key,
+                    representativePID: repPID,
+                    name: displayName,
+                    bundleIdentifier: bundleID,
+                    cpuUsage: sample.cpuUsage ?? 0,
+                    hasCPU: sample.cpuUsage != nil,
+                    memoryBytes: sample.memoryBytes,
+                    processCount: 1
+                )
+            }
+        }
+
+        return buckets.values
+            .map { bucket in
+                SystemProcessMetric(
+                    id: bucket.id,
+                    processIdentifier: bucket.representativePID,
+                    name: bucket.name,
+                    bundleIdentifier: bucket.bundleIdentifier,
+                    cpuUsage: bucket.hasCPU ? bucket.cpuUsage : nil,
+                    memoryBytes: bucket.memoryBytes,
+                    processCount: bucket.processCount
+                )
+            }
+            .sorted { lhs, rhs in
+                let lhsMem = lhs.memoryBytes ?? 0
+                let rhsMem = rhs.memoryBytes ?? 0
+                if lhsMem != rhsMem { return lhsMem > rhsMem }
+                let lhsCPU = lhs.cpuUsage ?? 0
+                let rhsCPU = rhs.cpuUsage ?? 0
+                if lhsCPU != rhsCPU { return lhsCPU > rhsCPU }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+            .prefix(max(0, limit))
+            .map { $0 }
+    }
+
+    private static func nearestRegularAncestor(
+        for pid: pid_t,
+        regularByPID: [pid_t: RegularAppInfo],
+        parentByPID: [pid_t: pid_t]
+    ) -> RegularAppInfo? {
+        var current = pid
+        var visited: Set<pid_t> = []
+        var depth = 0
+        while current > 1 && depth < 16 {
+            if let app = regularByPID[current] { return app }
+            guard visited.insert(current).inserted,
+                  let parent = parentByPID[current],
+                  parent != current else { break }
+            current = parent
+            depth += 1
+        }
+        return nil
+    }
+}
+
+actor SystemStatusSampler: SystemStatusProviding {
+    private struct WorkspaceSnapshot: Sendable {
+        let regularApps: [SystemProcessAggregator.RegularAppInfo]
+        let allWorkspaceApps: [(pid: pid_t, name: String)]
     }
 
     private struct ProcessCounter: Sendable {
@@ -246,8 +379,8 @@ actor SystemStatusSampler: SystemStatusProviding {
             diskSampleDate = date
         }
 
-        let applications = await Self.runningApplications()
-        let topApplications = readTopApplications(applications, at: date)
+        let workspace = await Self.runningWorkspaceSnapshot()
+        let topApplications = readTopApplications(workspace, at: date)
         let power = Self.readBattery()
 
         return SystemSnapshot(
@@ -255,6 +388,9 @@ actor SystemStatusSampler: SystemStatusProviding {
             cpuUsage: cpuUsage,
             memoryUsedBytes: memory.used,
             memoryTotalBytes: memory.total,
+            memoryAppBytes: memory.app,
+            memoryWiredBytes: memory.wired,
+            memoryCompressedBytes: memory.compressed,
             // High occupancy is not the same thing as memory pressure on
             // macOS. DispatchSourceMemoryPressure below owns warning/critical
             // transitions; this initial value remains normal until an actual
@@ -290,7 +426,13 @@ actor SystemStatusSampler: SystemStatusProviding {
         )
     }
 
-    private static func readMemory() -> (used: UInt64?, total: UInt64?) {
+    private static func readMemory() -> (
+        used: UInt64?,
+        total: UInt64?,
+        app: UInt64?,
+        wired: UInt64?,
+        compressed: UInt64?
+    ) {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size
@@ -300,22 +442,32 @@ actor SystemStatusSampler: SystemStatusProviding {
                 host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return (nil, ProcessInfo.processInfo.physicalMemory) }
+        let total = ProcessInfo.processInfo.physicalMemory
+        guard result == KERN_SUCCESS else { return (nil, total, nil, nil, nil) }
         var pageSize: vm_size_t = 0
         guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else {
-            return (nil, ProcessInfo.processInfo.physicalMemory)
+            return (nil, total, nil, nil, nil)
         }
-        // Match the user-facing macOS "memory used" concept: active,
-        // non-purgeable pages plus wired memory and the physical pages occupied
-        // by the compressor. Inactive file cache is reclaimable and compressed
-        // source pages must not be counted a second time.
+        let ps = UInt64(pageSize)
+        let active = UInt64(stats.active_count)
+        let wired = UInt64(stats.wire_count)
+        let compressor = UInt64(stats.compressor_page_count)
+        let purgeable = UInt64(stats.purgeable_count)
+        let internalPages = UInt64(stats.internal_page_count)
         let usedPages = SystemMetricMath.memoryUsedPages(
-            active: UInt64(stats.active_count),
-            wired: UInt64(stats.wire_count),
-            compressor: UInt64(stats.compressor_page_count),
-            purgeable: UInt64(stats.purgeable_count)
+            active: active,
+            wired: wired,
+            compressor: compressor,
+            purgeable: purgeable
         )
-        return (usedPages * UInt64(pageSize), ProcessInfo.processInfo.physicalMemory)
+        let appPages = internalPages - min(internalPages, purgeable)
+        return (
+            usedPages * ps,
+            total,
+            appPages * ps,
+            wired * ps,
+            compressor * ps
+        )
     }
 
     private static func readNetworkCounters() -> SystemNetworkCounters? {
@@ -352,68 +504,120 @@ actor SystemStatusSampler: SystemStatusProviding {
         )
     }
 
-    private static func runningApplications() async -> [RunningApp] {
+    private static func runningWorkspaceSnapshot() async -> WorkspaceSnapshot {
         await MainActor.run {
-            NSWorkspace.shared.runningApplications.compactMap { application in
-                guard application.activationPolicy == .regular,
-                      !application.isTerminated else { return nil }
-                return RunningApp(
+            let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+            let regular = apps.compactMap { application -> SystemProcessAggregator.RegularAppInfo? in
+                guard application.activationPolicy == .regular else { return nil }
+                return .init(
                     pid: application.processIdentifier,
                     name: application.localizedName ?? String(localized: "Unknown App"),
                     bundleIdentifier: application.bundleIdentifier
                 )
             }
+            let all = apps.map { application in
+                (
+                    pid: application.processIdentifier,
+                    name: application.localizedName
+                        ?? application.bundleIdentifier
+                        ?? String(localized: "Unknown App")
+                )
+            }
+            return WorkspaceSnapshot(regularApps: regular, allWorkspaceApps: all)
         }
     }
 
     private func readTopApplications(
-        _ applications: [RunningApp],
+        _ workspace: WorkspaceSnapshot,
         at date: Date
     ) -> [SystemProcessMetric] {
+        let workspaceNameByPID = Dictionary(
+            uniqueKeysWithValues: workspace.allWorkspaceApps.map { ($0.pid, $0.name) }
+        )
+
+        var candidatePIDs: [pid_t] = []
+        let estimatedCount = proc_listallpids(nil, 0)
+        if estimatedCount > 0 {
+            var buffer = [pid_t](repeating: 0, count: Int(estimatedCount) + 128)
+            let actualCount = Int(proc_listallpids(
+                &buffer,
+                Int32(buffer.count * MemoryLayout<pid_t>.stride)
+            ))
+            if actualCount > 0 {
+                candidatePIDs = Array(buffer.prefix(actualCount)).filter { $0 > 0 }
+            }
+        }
+        if candidatePIDs.isEmpty {
+            // Fallback if run inside a restricted sandbox where proc_listallpids returns 0.
+            candidatePIDs = workspace.allWorkspaceApps.map(\.pid).filter { $0 > 0 }
+        }
+
         var nextCounters: [pid_t: ProcessCounter] = [:]
-        var metrics: [SystemProcessMetric] = []
-        for application in applications {
-            var info = proc_taskinfo()
-            let expectedSize = Int32(MemoryLayout<proc_taskinfo>.stride)
-            let result = withUnsafeMutablePointer(to: &info) { pointer in
-                proc_pidinfo(
-                    application.pid,
-                    PROC_PIDTASKINFO,
-                    0,
-                    pointer,
-                    expectedSize
-                )
-            }
-            guard result == expectedSize else { continue }
-            let cpuNanoseconds = info.pti_total_user &+ info.pti_total_system
-            nextCounters[application.pid] = .init(
-                cpuNanoseconds: cpuNanoseconds,
-                sampledAt: date
-            )
-            let cpuUsage: Double? = if let previous = previousProcessCounters[application.pid] {
-                Double(SystemMetricMath.wrappingDelta(
-                    previous: previous.cpuNanoseconds,
-                    current: cpuNanoseconds
-                )) / max(1, date.timeIntervalSince(previous.sampledAt) * 1_000_000_000)
+        var samples: [SystemProcessAggregator.ProcessSample] = []
+        let bsdSize = Int32(MemoryLayout<proc_bsdinfo>.stride)
+        let taskSize = Int32(MemoryLayout<proc_taskinfo>.stride)
+
+        for pid in candidatePIDs {
+            var bsd = proc_bsdinfo()
+            let hasBSD = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, bsdSize) == bsdSize
+            let parentPID: pid_t = hasBSD ? pid_t(bsd.pbi_ppid) : 0
+            let bsdName: String = if hasBSD {
+                withUnsafeBytes(of: bsd.pbi_name) { raw in
+                    guard let base = raw.bindMemory(to: CChar.self).baseAddress else { return "" }
+                    return String(cString: base)
+                }
             } else {
-                nil
+                ""
             }
-            metrics.append(.init(
-                id: application.bundleIdentifier ?? "pid:\(application.pid)",
-                processIdentifier: application.pid,
-                name: application.name,
-                bundleIdentifier: application.bundleIdentifier,
+
+            var rusage = rusage_info_v4()
+            let hasRUsage = withUnsafeMutablePointer(to: &rusage) { pointer in
+                proc_pid_rusage(
+                    pid,
+                    RUSAGE_INFO_V4,
+                    UnsafeMutableRawPointer(pointer).assumingMemoryBound(to: rusage_info_t?.self)
+                )
+            } == 0
+
+            var taskInfo = proc_taskinfo()
+            let hasTaskInfo = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &taskInfo, taskSize) == taskSize
+
+            guard hasRUsage || hasTaskInfo else { continue }
+            let memoryBytes: UInt64 = hasRUsage ? rusage.ri_phys_footprint : taskInfo.pti_resident_size
+            guard memoryBytes > 0 else { continue }
+
+            let cpuUsage: Double?
+            if hasTaskInfo {
+                let cpuNanoseconds = taskInfo.pti_total_user &+ taskInfo.pti_total_system
+                nextCounters[pid] = .init(cpuNanoseconds: cpuNanoseconds, sampledAt: date)
+                if let previous = previousProcessCounters[pid] {
+                    cpuUsage = Double(SystemMetricMath.wrappingDelta(
+                        previous: previous.cpuNanoseconds,
+                        current: cpuNanoseconds
+                    )) / max(1, date.timeIntervalSince(previous.sampledAt) * 1_000_000_000)
+                } else {
+                    cpuUsage = nil
+                }
+            } else {
+                cpuUsage = nil
+            }
+
+            let resolvedName = workspaceNameByPID[pid] ?? (bsdName.isEmpty ? "pid:\(pid)" : bsdName)
+            samples.append(.init(
+                pid: pid,
+                parentPID: parentPID,
+                name: resolvedName,
                 cpuUsage: cpuUsage,
-                memoryBytes: info.pti_resident_size
+                memoryBytes: memoryBytes
             ))
         }
         previousProcessCounters = nextCounters
-        return metrics.sorted { lhs, rhs in
-            let lhsScore = max(lhs.cpuUsage ?? 0, Double(lhs.memoryBytes ?? 0) / 4_000_000_000)
-            let rhsScore = max(rhs.cpuUsage ?? 0, Double(rhs.memoryBytes ?? 0) / 4_000_000_000)
-            if lhsScore != rhsScore { return lhsScore > rhsScore }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-        }.prefix(3).map { $0 }
+
+        return SystemProcessAggregator.aggregate(
+            samples: samples,
+            regularApps: workspace.regularApps,
+            limit: 8
+        )
     }
 
     private static func readBattery() -> SystemBatteryMetric? {
