@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import os
 import OSLog
 import SystemConfiguration
 
@@ -229,11 +230,67 @@ enum ExitIPResponseParser {
     }
 }
 
-/// Bridges C-style `SCDynamicStore` callbacks back to Swift without retain cycles.
-private final class DynamicStoreCallbackBox: @unchecked Sendable {
-    let onChange: @Sendable () -> Void
-    init(onChange: @escaping @Sendable () -> Void) {
-        self.onChange = onChange
+/// Bridges C-style `SCDynamicStore` callbacks back to Swift and owns teardown
+/// cleanly inside a `Sendable` wrapper so `@MainActor` `deinit` remains safe
+/// under Swift 6 strict concurrency.
+private final class DynamicStoreObserver: @unchecked Sendable {
+    private final class CallbackBox {
+        let onChange: @Sendable () -> Void
+        init(onChange: @escaping @Sendable () -> Void) {
+            self.onChange = onChange
+        }
+    }
+
+    private struct LockedState: @unchecked Sendable {
+        var store: SCDynamicStore?
+    }
+
+    private let state: OSAllocatedUnfairLock<LockedState>
+
+    init?(queue: DispatchQueue, keys: [CFString], onChange: @escaping @Sendable () -> Void) {
+        let box = CallbackBox(onChange: onChange)
+        var context = SCDynamicStoreContext(
+            version: 0,
+            info: Unmanaged.passUnretained(box).toOpaque(),
+            retain: { info in
+                UnsafeRawPointer(Unmanaged<CallbackBox>.fromOpaque(info).retain().toOpaque())
+            },
+            release: { info in
+                Unmanaged<CallbackBox>.fromOpaque(info).release()
+            },
+            copyDescription: nil
+        )
+        let callback: SCDynamicStoreCallBack = { _, _, info in
+            guard let info else { return }
+            let box = Unmanaged<CallbackBox>.fromOpaque(info).takeUnretainedValue()
+            box.onChange()
+        }
+        guard let store = SCDynamicStoreCreate(
+            nil,
+            "com.weijue.OpenYoink.ExitIPMonitor" as CFString,
+            callback,
+            &context
+        ),
+        SCDynamicStoreSetNotificationKeys(store, keys as CFArray, nil),
+        SCDynamicStoreSetDispatchQueue(store, queue) else {
+            return nil
+        }
+        self.state = OSAllocatedUnfairLock(initialState: LockedState(store: store))
+    }
+
+    func invalidate() {
+        let detached: LockedState = state.withLock { current in
+            let existing = current
+            current.store = nil
+            return existing
+        }
+        if let store = detached.store {
+            SCDynamicStoreSetDispatchQueue(store, nil)
+        }
+    }
+
+    deinit {
+        invalidate()
     }
 }
 
@@ -257,8 +314,7 @@ final class ExitIPLocationService {
         qos: .utility
     )
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
-    @ObservationIgnored private var dynamicStore: SCDynamicStore?
-    @ObservationIgnored private var dynamicStoreBox: DynamicStoreCallbackBox?
+    @ObservationIgnored private var dynamicStoreObserver: DynamicStoreObserver?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     @ObservationIgnored private var isMonitoring = false
@@ -285,9 +341,7 @@ final class ExitIPLocationService {
         debounceTask?.cancel()
         probeTask?.cancel()
         pathMonitor?.cancel()
-        if let dynamicStore {
-            SCDynamicStoreSetDispatchQueue(dynamicStore, nil)
-        }
+        dynamicStoreObserver?.invalidate()
     }
 
     func apply(enabled: Bool, languagePreference: SettingsStore.LanguagePreference) {
@@ -318,11 +372,8 @@ final class ExitIPLocationService {
         probeTask = nil
         pathMonitor?.cancel()
         pathMonitor = nil
-        if let dynamicStore {
-            SCDynamicStoreSetDispatchQueue(dynamicStore, nil)
-            self.dynamicStore = nil
-        }
-        dynamicStoreBox = nil
+        dynamicStoreObserver?.invalidate()
+        dynamicStoreObserver = nil
         isMonitoring = false
         hasObservedInitialPath = false
         lastPathFingerprint = nil
@@ -356,40 +407,17 @@ final class ExitIPLocationService {
     }
 
     private func startDynamicStoreMonitoring() {
-        let box = DynamicStoreCallbackBox { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.handleProxyOrRouteChange()
-            }
-        }
-        var context = SCDynamicStoreContext(
-            version: 0,
-            info: Unmanaged.passUnretained(box).toOpaque(),
-            retain: nil,
-            release: nil,
-            copyDescription: nil
-        )
-        let callback: SCDynamicStoreCallBack = { _, _, info in
-            guard let info else { return }
-            let box = Unmanaged<DynamicStoreCallbackBox>.fromOpaque(info).takeUnretainedValue()
-            box.onChange()
-        }
-        guard let store = SCDynamicStoreCreate(
-            nil,
-            "com.weijue.OpenYoink.ExitIPMonitor" as CFString,
-            callback,
-            &context
-        ) else { return }
-
         let keys: [CFString] = [
             "State:/Network/Global/Proxies" as CFString,
             "State:/Network/Global/IPv4" as CFString,
             "State:/Network/Global/IPv6" as CFString,
             "State:/Network/Global/DNS" as CFString,
         ]
-        guard SCDynamicStoreSetNotificationKeys(store, keys as CFArray, nil),
-              SCDynamicStoreSetDispatchQueue(store, monitorQueue) else { return }
-        dynamicStoreBox = box
-        dynamicStore = store
+        dynamicStoreObserver = DynamicStoreObserver(queue: monitorQueue, keys: keys) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleProxyOrRouteChange()
+            }
+        }
     }
 
     private func handleNetworkPathUpdate(satisfied: Bool, fingerprint: String) {
