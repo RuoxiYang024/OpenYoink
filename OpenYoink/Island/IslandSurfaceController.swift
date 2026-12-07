@@ -846,7 +846,9 @@ final class IslandSurfaceController: NSObject {
         guard hoverCollapseTask == nil else { return }
         let collapseDelay = settings.islandHoverCollapseDelay
         hoverCollapseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(collapseDelay))
+            if collapseDelay > 0 {
+                try? await Task.sleep(for: .seconds(collapseDelay))
+            }
             guard let self, !Task.isCancelled else { return }
             self.hoverCollapseTask = nil
             guard self.settings.islandEnabled,

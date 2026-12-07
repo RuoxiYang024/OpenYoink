@@ -267,13 +267,13 @@ final class SettingsStore {
         }
     }
 
-    nonisolated static let islandHoverRevealDelayRange: ClosedRange<Double> = 0...3.0
-    nonisolated static let defaultIslandHoverRevealDelay: Double = 1.0
-    nonisolated static let islandHoverRevealDelayOptions: [Double] = [0.0, 0.2, 0.5, 1.0, 1.5, 2.0, 3.0]
+    nonisolated static let islandHoverRevealDelayRange: ClosedRange<Double> = 0...1.0
+    nonisolated static let defaultIslandHoverRevealDelay: Double = 0.3
+    nonisolated static let islandHoverRevealDelayOptions: [Double] = [0.0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0]
 
-    nonisolated static let islandHoverCollapseDelayRange: ClosedRange<Double> = 0.1...3.0
-    nonisolated static let defaultIslandHoverCollapseDelay: Double = 0.5
-    nonisolated static let islandHoverCollapseDelayOptions: [Double] = [0.2, 0.5, 0.8, 1.0, 1.5, 2.0, 3.0]
+    nonisolated static let islandHoverCollapseDelayRange: ClosedRange<Double> = 0...0.5
+    nonisolated static let defaultIslandHoverCollapseDelay: Double = 0.2
+    nonisolated static let islandHoverCollapseDelayOptions: [Double] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
 
     nonisolated static func normalizedIslandHoverRevealDelay(_ delay: Double) -> Double {
         guard delay.isFinite else { return defaultIslandHoverRevealDelay }

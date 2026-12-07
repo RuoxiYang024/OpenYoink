@@ -363,7 +363,7 @@ private struct TriggerSettingsTab: View {
                         ),
                         id: \.self
                     ) { seconds in
-                        Text(delayOptionLabel(seconds))
+                        Text(delayOptionLabel(seconds, zeroLabel: String(localized: "Instant (0 s)")))
                             .tag(seconds)
                     }
                 }

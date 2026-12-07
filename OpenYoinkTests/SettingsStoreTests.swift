@@ -108,8 +108,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.preferredShelfSurface, .island)
         XCTAssertEqual(store.effectivePreferredShelfSurface, .classic)
         XCTAssertTrue(store.islandHoverRevealEnabled)
-        XCTAssertEqual(store.islandHoverRevealDelay, 1.0)
-        XCTAssertEqual(store.islandHoverCollapseDelay, 0.5)
+        XCTAssertEqual(store.islandHoverRevealDelay, 0.3)
+        XCTAssertEqual(store.islandHoverCollapseDelay, 0.2)
         XCTAssertTrue(store.islandDragApproachEnabled)
         XCTAssertTrue(store.islandTimerEnabled)
         XCTAssertTrue(store.isIslandModuleEnabled(.folders))
@@ -255,7 +255,7 @@ final class SettingsStoreTests: XCTestCase {
         store.islandDisplayTarget = .display("display-uuid")
         store.islandHoverRevealEnabled = false
         store.islandHoverRevealDelay = 0.0
-        store.islandHoverCollapseDelay = 1.5
+        store.islandHoverCollapseDelay = 0.4
         store.islandDragApproachEnabled = false
         store.islandTimerEnabled = false
 
@@ -264,20 +264,20 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.islandDisplayTarget, .display("display-uuid"))
         XCTAssertFalse(reloaded.islandHoverRevealEnabled)
         XCTAssertEqual(reloaded.islandHoverRevealDelay, 0.0)
-        XCTAssertEqual(reloaded.islandHoverCollapseDelay, 1.5)
+        XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.4)
         XCTAssertFalse(reloaded.islandDragApproachEnabled)
         XCTAssertFalse(reloaded.islandTimerEnabled)
 
         reloaded.islandHoverRevealDelay = 99
-        XCTAssertEqual(reloaded.islandHoverRevealDelay, 3.0)
+        XCTAssertEqual(reloaded.islandHoverRevealDelay, 1.0)
         reloaded.islandHoverRevealDelay = -1
         XCTAssertEqual(reloaded.islandHoverRevealDelay, 0.0)
-        reloaded.islandHoverCollapseDelay = 0.0
-        XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.1)
+        reloaded.islandHoverCollapseDelay = -0.5
+        XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.0)
         reloaded.islandHoverCollapseDelay = 10
-        XCTAssertEqual(reloaded.islandHoverCollapseDelay, 3.0)
-        XCTAssertEqual(SettingsStore.normalizedIslandHoverRevealDelay(.nan), 1.0)
-        XCTAssertEqual(SettingsStore.normalizedIslandHoverCollapseDelay(.infinity), 0.5)
+        XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.5)
+        XCTAssertEqual(SettingsStore.normalizedIslandHoverRevealDelay(.nan), 0.3)
+        XCTAssertEqual(SettingsStore.normalizedIslandHoverCollapseDelay(.infinity), 0.2)
     }
 
     func testIslandDisplayTargetCanSwitchBackToAutomatic() throws {
