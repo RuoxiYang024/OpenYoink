@@ -261,6 +261,7 @@ final class SystemStatusMetricTests: XCTestCase {
         let migrated = SandboxContainerMigrator.migrateIfNeeded(
             bundleIdentifier: bundleID,
             defaults: defaults,
+            defaultsDomainName: suiteName,
             destinationSupportURL: destSupport,
             homeDirectoryURL: fakeHome,
             isSandboxed: false,

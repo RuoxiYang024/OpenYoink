@@ -15,6 +15,7 @@ enum SandboxContainerMigrator {
     static func migrateIfNeeded(
         bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.weijue.OpenYoink",
         defaults: UserDefaults = .standard,
+        defaultsDomainName: String? = nil,
         destinationSupportURL: URL = AppPaths.applicationSupport(),
         homeDirectoryURL: URL = FileManager.default.homeDirectoryForCurrentUser,
         isSandboxed: Bool = BookmarkService.isAppSandboxed,
@@ -43,9 +44,12 @@ enum SandboxContainerMigrator {
             to: destinationSupportURL,
             fileManager: fileManager
         )
+        let resolvedDomainName = defaultsDomainName
+            ?? (defaults === UserDefaults.standard ? bundleIdentifier : nil)
         let importedKeys = importMissingPreferences(
             from: sourcePlistURL,
-            into: defaults
+            into: defaults,
+            domainName: resolvedDomainName
         )
 
         defaults.set(true, forKey: sentinelKey)
@@ -96,7 +100,8 @@ enum SandboxContainerMigrator {
 
     private static func importMissingPreferences(
         from plistURL: URL,
-        into defaults: UserDefaults
+        into defaults: UserDefaults,
+        domainName: String?
     ) -> Int {
         guard let data = try? Data(contentsOf: plistURL),
               let raw = try? PropertyListSerialization.propertyList(
@@ -106,11 +111,15 @@ enum SandboxContainerMigrator {
               ) as? [String: Any] else {
             return 0
         }
+        // Check the persistent domain rather than `defaults.object(forKey:)` so
+        // process-wide `NSRegistrationDomain` defaults registered by SettingsStore
+        // never shadow missing persisted user preferences.
+        let existingPersistent = domainName.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
         var imported = 0
         for (key, value) in raw {
             guard key.hasPrefix("OpenYoink.") || key == "AppleLanguages" else { continue }
             guard key != sentinelKey else { continue }
-            guard defaults.object(forKey: key) == nil else { continue }
+            guard existingPersistent[key] == nil else { continue }
             defaults.set(value, forKey: key)
             imported += 1
         }
