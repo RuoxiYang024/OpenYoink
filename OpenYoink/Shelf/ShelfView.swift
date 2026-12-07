@@ -226,11 +226,11 @@ struct ShelfView: View {
     // MARK: - Content
 
     private var content: some View {
-        VStack(spacing: presentationStyle == .island ? 8 : 4) {
+        VStack(spacing: presentationStyle == .island ? 12 : 4) {
             if presentationStyle == .classic {
                 header
                 searchControls
-            } else if !store.items.isEmpty {
+            } else {
                 islandCompactToolbar
             }
             // No transfer strip while a shelf drag is in flight: inserting it
@@ -267,7 +267,7 @@ struct ShelfView: View {
                         : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .padding(presentationStyle == .island ? 10 : 8)
+        .padding(presentationStyle == .island ? IslandGeometryResolver.islandShelfCardPadding : 8)
         .background {
 
             if presentationStyle != .classic {
@@ -281,7 +281,7 @@ struct ShelfView: View {
     private var islandCompactToolbar: some View {
         @Bindable var store = store
         return HStack(spacing: 6) {
-            if showsIslandSearch || !store.searchQuery.isEmpty {
+            if !store.items.isEmpty && (showsIslandSearch || !store.searchQuery.isEmpty) {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 10, weight: .semibold))
@@ -322,56 +322,64 @@ struct ShelfView: View {
             } else {
                 HStack(spacing: 5) {
                     Image(systemName: "tray.full.fill")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
                     Text("Shelf")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.90))
-                    Text(countCaption)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.48))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(1)
+                    if !store.items.isEmpty {
+                        Text(countCaption)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.48))
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 4)
             }
 
-            Button {
-                onInteract?()
-                showsIslandSearch.toggle()
-                if showsIslandSearch { searchFocused = true }
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 24, height: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(ShelfIconButtonStyle(active: showsIslandSearch || !store.searchQuery.isEmpty))
-            .keyboardShortcut("f", modifiers: .command)
-            .help(Text("Search Shelf"))
-            .accessibilityLabel("Search Shelf")
-
-            Menu {
-                Picker("Content Type", selection: $store.contentFilter) {
-                    ForEach(ShelfContentFilter.allCases) { Text($0.title).tag($0) }
+            if !store.items.isEmpty {
+                Button {
+                    onInteract?()
+                    showsIslandSearch.toggle()
+                    if showsIslandSearch { searchFocused = true }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
                 }
-                .pickerStyle(.inline)
-            } label: {
-                Image(systemName: store.contentFilter == .all
-                      ? "line.3.horizontal.decrease.circle"
-                      : "line.3.horizontal.decrease.circle.fill")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(store.contentFilter == .all
-                                     ? Color.white.opacity(0.68)
-                                     : Color.accentColor)
-                    .frame(width: 22, height: 22)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(Text("Content Type"))
-            .accessibilityLabel("Content Type")
+                .buttonStyle(ShelfIconButtonStyle(active: showsIslandSearch || !store.searchQuery.isEmpty))
+                .keyboardShortcut("f", modifiers: .command)
+                .help(Text("Search Shelf"))
+                .accessibilityLabel("Search Shelf")
 
-            managementMenu
+                Menu {
+                    Picker("Content Type", selection: $store.contentFilter) {
+                        ForEach(ShelfContentFilter.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: store.contentFilter == .all
+                          ? "line.3.horizontal.decrease.circle"
+                          : "line.3.horizontal.decrease.circle.fill")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(store.contentFilter == .all
+                                         ? Color.white.opacity(0.68)
+                                         : Color.accentColor)
+                        .frame(width: 22, height: 22)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(Text("Content Type"))
+                .accessibilityLabel("Content Type")
+
+                managementMenu
+            } else if store.canUndoRemoval {
+                managementMenu
+            }
         }
         .frame(height: 24)
         .font(.caption)
@@ -379,30 +387,36 @@ struct ShelfView: View {
     }
 
     private var islandEmptyDropZone: some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 6) {
             Image(systemName: "arrow.down.to.line.circle.fill")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 20, weight: .regular))
                 .foregroundStyle(dropTargetState.isTargeted
                                  ? Color.accentColor
-                                 : Color.white.opacity(0.52))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Drop files to stage")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.88))
-                Text("Stored as references without copying originals")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.46))
-            }
+                                 : Color.white.opacity(0.36))
+            Text("Drop files to stage")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.80))
+                .multilineTextAlignment(.center)
+            Text("Stored as references without copying originals")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.white.opacity(0.42))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
         }
+        .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(
-                    dropTargetState.isTargeted
-                        ? Color.accentColor.opacity(0.85)
-                        : Color.white.opacity(0.18),
-                    style: StrokeStyle(lineWidth: 1.25, dash: [5, 4])
-                )
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(dropTargetState.isTargeted ? Color.accentColor.opacity(0.08) : Color.clear)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(
+                            dropTargetState.isTargeted
+                                ? Color.accentColor.opacity(0.85)
+                                : Color.white.opacity(0.14),
+                            style: StrokeStyle(lineWidth: 1.15, dash: [5, 4])
+                        )
+                }
         }
     }
 

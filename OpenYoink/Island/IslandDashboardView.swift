@@ -1,29 +1,23 @@
 import SwiftUI
 
-/// Unified single-screen Island dashboard merging System Status, Quick Access,
-/// and Timer without multi-tab switching, plus an elastic bottom Shelf drawer
-/// that appears only when items are staged or files are being dragged in.
+/// Unified single-screen Island dashboard: optional System Status bar on top,
+/// side-by-side Quick Access (left) and always-visible Shelf (right) workspace
+/// in the middle, and an independent full-width horizontal Focus strip at the bottom.
 struct IslandDashboardView: View {
-    @Environment(ShelfStore.self) private var shelfStore
     @Environment(IslandActivityCoordinator.self) private var coordinator
     @Environment(IslandModuleRegistry.self) private var registry
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var hasSystem: Bool { registry.isEnabled(.system) }
     private var hasFolders: Bool { registry.isEnabled(.folders) }
-    private var hasTimer: Bool { registry.isEnabled(.timer) }
-    private var middleHeight: CGFloat {
-        IslandGeometryResolver.middleZoneHeight(hasFolders: hasFolders, hasTimer: hasTimer)
-    }
-    private var hasMiddle: Bool { middleHeight > 0 }
     private var hasShelf: Bool { registry.isEnabled(.shelf) }
-
-    private var showsShelfDrawer: Bool {
-        hasShelf && (
-            !shelfStore.items.isEmpty
-                || coordinator.isDraggingIntoIsland
-                || (!hasSystem && !hasMiddle)
-        )
+    private var hasTimer: Bool { registry.isEnabled(.timer) }
+    private var workspaceHeight: CGFloat {
+        IslandGeometryResolver.workspaceZoneHeight(hasFolders: hasFolders, hasShelf: hasShelf)
+    }
+    private var hasWorkspace: Bool { workspaceHeight > 0 }
+    private var timerHeight: CGFloat {
+        IslandGeometryResolver.timerZoneHeight(hasTimer: hasTimer)
     }
 
     private var systemDetailsBinding: Binding<Bool> {
@@ -34,48 +28,51 @@ struct IslandDashboardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: IslandGeometryResolver.dashboardSectionSpacing) {
             if hasSystem {
                 IslandCompactSystemBar(isExpanded: systemDetailsBinding)
             }
 
-            if hasMiddle {
-                middleZone
-                    .frame(height: middleHeight, alignment: .top)
+            if hasWorkspace {
+                workspaceZone
+                    .frame(height: workspaceHeight, alignment: .top)
                     .clipped()
             }
 
-            if showsShelfDrawer {
-                shelfDrawer
+            if hasTimer {
+                IslandCompactTimerCard(layout: .horizontal)
+                    .frame(height: timerHeight, alignment: .top)
+                    .clipped()
                     .transition(reduceMotion
                                 ? .opacity
-                                : .opacity.combined(with: .move(edge: .top)))
+                                : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: showsShelfDrawer)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: coordinator.isSystemDetailsExpanded)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasFolders)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasShelf)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasTimer)
     }
 
     @ViewBuilder
-    private var middleZone: some View {
-        if hasFolders && hasTimer {
+    private var workspaceZone: some View {
+        if hasFolders && hasShelf {
             GeometryReader { proxy in
-                let spacing: CGFloat = 12
+                let spacing = IslandGeometryResolver.dashboardSectionSpacing
                 let available = max(0, proxy.size.width - spacing)
                 let leftWidth = (available * 0.5).rounded(.down)
                 let rightWidth = max(0, available - leftWidth)
                 HStack(alignment: .top, spacing: spacing) {
                     FavoriteFoldersModuleView(
                         isCompact: true,
-                        usesWideGrid: false,
+                        usesWideGrid: IslandGeometryResolver.foldersUseWideGrid(hasShelf: true),
                         onInteract: { coordinator.focusedZone = .folders }
                     )
                     .frame(width: leftWidth, height: proxy.size.height, alignment: .top)
                     .clipped()
 
-                    IslandCompactTimerCard()
+                    shelfCard
                         .frame(width: rightWidth, height: proxy.size.height, alignment: .top)
                         .clipped()
                 }
@@ -83,19 +80,17 @@ struct IslandDashboardView: View {
         } else if hasFolders {
             FavoriteFoldersModuleView(
                 isCompact: true,
-                usesWideGrid: true,
+                usesWideGrid: IslandGeometryResolver.foldersUseWideGrid(hasShelf: false),
                 onInteract: { coordinator.focusedZone = .folders }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipped()
-        } else if hasTimer {
-            IslandCompactTimerCard()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .clipped()
+        } else if hasShelf {
+            shelfCard
         }
     }
 
-    private var shelfDrawer: some View {
+    private var shelfCard: some View {
         ShelfView(
             presentationStyle: .island,
             onInteract: { coordinator.focusedZone = .shelf }
@@ -103,7 +98,7 @@ struct IslandDashboardView: View {
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(0.036))
+                .fill(Color.white.opacity(0.042))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(IslandVisualStyle.hairline, lineWidth: 0.75)

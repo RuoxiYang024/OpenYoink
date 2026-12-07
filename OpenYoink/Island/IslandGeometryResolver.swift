@@ -142,18 +142,71 @@ enum IslandGeometryResolver {
     static let floatingDotDiameter: CGFloat = 10
     static let maximumExpandedWidth: CGFloat = 580
     static let minimumExpandedWidth: CGFloat = 360
-    static let expandedPreferredHeight: CGFloat = 324
+    static let expandedHorizontalInset: CGFloat = 14
+    static let dashboardSectionSpacing: CGFloat = 12
+    static let islandShelfCardPadding: CGFloat = 14
+    static let expandedPreferredHeight: CGFloat = 360
+    static let systemBarHeight: CGFloat = 40
     static let systemDetailsExtraHeight: CGFloat = 148
-    static let middleZoneHeight: CGFloat = 244
-    static let shelfDrawerExtraHeight: CGFloat = 192
+    /// Main Quick Access / Shelf workspace height (fits 4 rows of Quick Access
+    /// tiles and 2 full rows of Shelf cards comfortably).
+    static let workspaceZoneHeight: CGFloat = 296
+    /// Full-width horizontal Focus strip rendered below the workspace.
+    static let timerStripHeight: CGFloat = 120
     static let maximumExpandedHeightFraction: CGFloat = 0.86
 
-    /// Matches Quick Access to the Shelf drawer height when Focus is disabled,
-    /// while keeping the taller middle zone whenever Focus is visible.
-    static func middleZoneHeight(hasFolders: Bool, hasTimer: Bool) -> CGFloat {
-        if hasTimer { return middleZoneHeight }
-        if hasFolders { return shelfDrawerExtraHeight }
-        return 0
+    static func workspaceZoneHeight(hasFolders: Bool, hasShelf: Bool) -> CGFloat {
+        (hasFolders || hasShelf) ? workspaceZoneHeight : 0
+    }
+
+    static func timerZoneHeight(hasTimer: Bool) -> CGFloat {
+        hasTimer ? timerStripHeight : 0
+    }
+
+    /// Quick Access uses a 2-column grid when sharing the horizontal workspace
+    /// with Shelf, and expands to 3 columns when Shelf is disabled.
+    static func foldersUseWideGrid(hasShelf: Bool) -> Bool {
+        !hasShelf
+    }
+
+    /// Exact column count for the Island Shelf grid so keyboard arrow navigation
+    /// matches `ShelfView.itemGrid` in both side-by-side and full-width layouts.
+    static func shelfGridColumnCount(panelWidth: CGFloat, hasFolders: Bool) -> Int {
+        let contentWidth = max(0, panelWidth - expandedHorizontalInset * 2)
+        let cardWidth = hasFolders
+            ? ((contentWidth - dashboardSectionSpacing) * 0.5).rounded(.down)
+            : contentWidth
+        let gridWidth = max(0, cardWidth - islandShelfCardPadding * 2)
+        return ShelfLayoutEngine.gridColumnCount(for: gridWidth)
+    }
+
+    /// Pure vertical sum of visible dashboard sections (excluding outer top/bottom
+    /// panel insets), shared by `IslandSurfaceController` and unit tests.
+    static func preferredDashboardContentHeight(
+        hasSystem: Bool,
+        isSystemDetailsExpanded: Bool,
+        hasFolders: Bool,
+        hasShelf: Bool,
+        hasTimer: Bool
+    ) -> CGFloat {
+        var sections: [CGFloat] = []
+        if hasSystem {
+            var systemHeight = systemBarHeight
+            if isSystemDetailsExpanded {
+                systemHeight += systemDetailsExtraHeight
+            }
+            sections.append(systemHeight)
+        }
+        let workspaceHeight = workspaceZoneHeight(hasFolders: hasFolders, hasShelf: hasShelf)
+        if workspaceHeight > 0 {
+            sections.append(workspaceHeight)
+        }
+        let timerHeight = timerZoneHeight(hasTimer: hasTimer)
+        if timerHeight > 0 {
+            sections.append(timerHeight)
+        }
+        let gaps = CGFloat(max(0, sections.count - 1)) * dashboardSectionSpacing
+        return sections.reduce(0, +) + gaps
     }
 
     /// Chooses the screen under the pointer/drag and falls back to the first

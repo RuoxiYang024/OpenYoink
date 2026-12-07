@@ -70,10 +70,18 @@ struct IslandTimerView: View {
     }
 }
 
-/// Minimalist vertical Timer card embedded in the unified Island dashboard:
+/// Minimalist Timer card embedded in the unified Island dashboard:
 /// inline editable focus title merged into the header, two-mode toggle
 /// (Focus / Break), large countdown bar, and manual numeric minute input.
+/// Supports both a compact vertical card and a full-width horizontal strip.
 struct IslandCompactTimerCard: View {
+    enum LayoutStyle: Sendable, Equatable {
+        case vertical
+        case horizontal
+    }
+
+    var layout: LayoutStyle = .vertical
+
     @Environment(IslandTimerStore.self) private var timerStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var customMinutes = 25
@@ -83,32 +91,14 @@ struct IslandCompactTimerCard: View {
     @FocusState private var minutesFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-
-            if timerStore.state == .idle {
-                modeSelector
-                    .padding(.top, 12)
-
-                countdownDisplay(fontSize: 42, trackHeight: 3.5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-
-                setupRow
-            } else {
-                VStack(spacing: 10) {
-                    activeStatusBadge
-                    countdownDisplay(fontSize: 44, trackHeight: 4)
-                    Text(statusDetail)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(IslandVisualStyle.tertiaryText)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-
-                runningControls
+        Group {
+            switch layout {
+            case .vertical:
+                verticalBody
+            case .horizontal:
+                horizontalBody
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -141,6 +131,82 @@ struct IslandCompactTimerCard: View {
                 commitMinutesField()
             }
         }
+    }
+
+    private var verticalBody: some View {
+        VStack(spacing: 0) {
+            header
+
+            if timerStore.state == .idle {
+                modeSelector(isHorizontal: false)
+                    .padding(.top, 12)
+
+                countdownDisplay(fontSize: 42, trackHeight: 3.5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+
+                setupRow(isHorizontal: false)
+            } else {
+                VStack(spacing: 10) {
+                    activeStatusBadge
+                    countdownDisplay(fontSize: 44, trackHeight: 4)
+                    Text(statusDetail)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(IslandVisualStyle.tertiaryText)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+
+                runningControls(isHorizontal: false)
+            }
+        }
+        .padding(14)
+    }
+
+    private var horizontalBody: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                header
+                if timerStore.state == .idle {
+                    modeSelector(isHorizontal: true)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    activeStatusBadge
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(statusDetail)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(IslandVisualStyle.tertiaryText)
+                        .lineLimit(1)
+                }
+            }
+            .frame(height: 26)
+
+            HStack(spacing: 14) {
+                Text(displayText)
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(IslandVisualStyle.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Spacer(minLength: 8)
+
+                if timerStore.state == .idle {
+                    setupRow(isHorizontal: true)
+                } else {
+                    runningControls(isHorizontal: true)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .center)
+
+            IslandProgressTrack(
+                progress: timerStore.state == .idle ? 1 : timerStore.remainingFraction,
+                tint: timerTint.opacity(0.88)
+            )
+            .frame(height: 4)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private var header: some View {
@@ -227,8 +293,8 @@ struct IslandCompactTimerCard: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: titleFocused)
     }
 
-    private var modeSelector: some View {
-        HStack(spacing: 8) {
+    private func modeSelector(isHorizontal: Bool) -> some View {
+        HStack(spacing: isHorizontal ? 6 : 8) {
             ForEach(IslandTimerStore.Mode.allCases, id: \.self) { mode in
                 let isSelected = timerStore.mode == mode
                 let tint = mode.accentTint
@@ -243,8 +309,9 @@ struct IslandCompactTimerCard: View {
                             .lineLimit(1)
                     }
                     .foregroundStyle(isSelected ? Color.white : IslandVisualStyle.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
+                    .padding(.horizontal, isHorizontal ? 10 : 0)
+                    .frame(maxWidth: isHorizontal ? nil : .infinity)
+                    .frame(height: isHorizontal ? 26 : 30)
                     .background {
                         Capsule()
                             .fill(isSelected ? tint.opacity(0.24) : IslandVisualStyle.controlFill)
@@ -281,8 +348,9 @@ struct IslandCompactTimerCard: View {
         }
     }
 
-    private var setupRow: some View {
-        HStack(spacing: 8) {
+    private func setupRow(isHorizontal: Bool) -> some View {
+        let controlHeight: CGFloat = isHorizontal ? 34 : 36
+        return HStack(spacing: 8) {
             HStack(spacing: 0) {
                 stepButton("minus") {
                     syncMinutes(max(IslandTimerMinutesParser.minimum, effectiveMinutes - 1))
@@ -340,7 +408,7 @@ struct IslandCompactTimerCard: View {
                 }
             }
             .padding(.horizontal, 3)
-            .frame(height: 36)
+            .frame(height: controlHeight)
             .background {
                 Capsule()
                     .fill(IslandVisualStyle.controlFill)
@@ -356,8 +424,10 @@ struct IslandCompactTimerCard: View {
                 Label("Start", systemImage: "play.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.black.opacity(0.88))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 36)
+                    .padding(.horizontal, isHorizontal ? 16 : 0)
+                    .frame(minWidth: isHorizontal ? 96 : nil,
+                           maxWidth: isHorizontal ? nil : .infinity)
+                    .frame(height: controlHeight)
                     .background(Capsule().fill(Color.white))
                     .shadow(color: timerTint.opacity(0.16), radius: 4, y: 1)
             }
@@ -379,16 +449,23 @@ struct IslandCompactTimerCard: View {
             .background(Capsule().fill(timerTint.opacity(0.14)))
     }
 
-    private var runningControls: some View {
-        HStack(spacing: 8) {
+    private func runningControls(isHorizontal: Bool) -> some View {
+        let controlHeight: CGFloat = isHorizontal ? 34 : 36
+        return HStack(spacing: 8) {
             Group {
                 switch timerStore.state {
                 case .running:
-                    primaryButton("Pause", systemImage: "pause.fill") { timerStore.pause() }
+                    primaryButton("Pause", systemImage: "pause.fill", isHorizontal: isHorizontal) {
+                        timerStore.pause()
+                    }
                 case .paused:
-                    primaryButton("Resume", systemImage: "play.fill") { timerStore.resume() }
+                    primaryButton("Resume", systemImage: "play.fill", isHorizontal: isHorizontal) {
+                        timerStore.resume()
+                    }
                 case .finished:
-                    primaryButton("Done", systemImage: "checkmark") { timerStore.acknowledgeFinished() }
+                    primaryButton("Done", systemImage: "checkmark", isHorizontal: isHorizontal) {
+                        timerStore.acknowledgeFinished()
+                    }
                 case .idle:
                     EmptyView()
                 }
@@ -397,7 +474,7 @@ struct IslandCompactTimerCard: View {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Color.red.opacity(0.9))
-                    .frame(width: 36, height: 36)
+                    .frame(width: controlHeight, height: controlHeight)
                     .background(Circle().fill(IslandVisualStyle.controlFill))
             }
             .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))
@@ -409,14 +486,17 @@ struct IslandCompactTimerCard: View {
     private func primaryButton(
         _ title: LocalizedStringKey,
         systemImage: String,
+        isHorizontal: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
+                .padding(.horizontal, isHorizontal ? 16 : 0)
+                .frame(minWidth: isHorizontal ? 104 : nil,
+                       maxWidth: isHorizontal ? nil : .infinity)
+                .frame(height: isHorizontal ? 34 : 36)
                 .background(Capsule().fill(timerTint))
         }
         .buttonStyle(IslandPressFeedbackStyle(reduceMotion: reduceMotion))

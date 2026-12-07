@@ -119,7 +119,8 @@ final class ShelfKeyboardRouter {
                 return moveKeyboardFocus(
                     direction,
                     extendingSelection: extending,
-                    panelWidth: sourcePanel.frame.width
+                    panelWidth: sourcePanel.frame.width,
+                    isIsland: isIsland
                 )
             }
         }
@@ -169,7 +170,9 @@ final class ShelfKeyboardRouter {
     ) -> Bool {
         guard modifiers.isEmpty else { return false }
         let columnCount = FavoriteFoldersModuleView.columnCount(
-            usesWideGrid: !settings.isIslandModuleEnabled(.timer)
+            usesWideGrid: IslandGeometryResolver.foldersUseWideGrid(
+                hasShelf: settings.isIslandModuleEnabled(.shelf)
+            )
         )
         switch event.keyCode {
         case 49: // Space
@@ -222,7 +225,8 @@ final class ShelfKeyboardRouter {
 
     private func moveKeyboardFocus(_ direction: ShelfArrowDirection,
                                    extendingSelection: Bool,
-                                   panelWidth: CGFloat) -> Bool {
+                                   panelWidth: CGFloat,
+                                   isIsland: Bool) -> Bool {
         let visible = visibleKeyboardItems()
         guard !visible.isEmpty else { return false }
         let currentIndex: Int
@@ -235,10 +239,16 @@ final class ShelfKeyboardRouter {
         } else {
             currentIndex = 0
         }
+        let columnCount = isIsland
+            ? IslandGeometryResolver.shelfGridColumnCount(
+                panelWidth: panelWidth,
+                hasFolders: settings.isIslandModuleEnabled(.folders)
+            )
+            : ShelfLayoutEngine.columnCount(forPanelWidth: panelWidth)
         let destination = ShelfKeyboardNavigator.destinationIndex(
             currentIndex: currentIndex,
             itemCount: visible.count,
-            columnCount: ShelfLayoutEngine.columnCount(forPanelWidth: panelWidth),
+            columnCount: columnCount,
             direction: direction
         )
         interaction.focusedItemID = visible[destination].id

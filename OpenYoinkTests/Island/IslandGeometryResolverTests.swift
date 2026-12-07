@@ -189,38 +189,74 @@ final class IslandGeometryResolverTests: XCTestCase {
             screen: screen,
             preferredExpandedHeight: IslandGeometryResolver.expandedPreferredHeight
         )
-        let withShelf = IslandGeometryResolver.resolve(
+        let withTimer = IslandGeometryResolver.resolve(
             screen: screen,
             preferredExpandedHeight: IslandGeometryResolver.expandedPreferredHeight
-                + 12 + IslandGeometryResolver.shelfDrawerExtraHeight
+                + IslandGeometryResolver.dashboardSectionSpacing
+                + IslandGeometryResolver.timerStripHeight
         )
         XCTAssertEqual(empty.expandedFrame.width, 580)
-        XCTAssertEqual(withShelf.expandedFrame.width, 580)
-        XCTAssertLessThan(empty.expandedFrame.height, withShelf.expandedFrame.height)
-        XCTAssertEqual(empty.expandedFrame.maxY, withShelf.expandedFrame.maxY)
-        XCTAssertEqual(withShelf.expandedFrame.maxY, screen.frame.maxY)
+        XCTAssertEqual(withTimer.expandedFrame.width, 580)
+        XCTAssertLessThan(empty.expandedFrame.height, withTimer.expandedFrame.height)
+        XCTAssertEqual(empty.expandedFrame.maxY, withTimer.expandedFrame.maxY)
+        XCTAssertEqual(withTimer.expandedFrame.maxY, screen.frame.maxY)
     }
 
     @MainActor
-    func testMiddleZoneHeightAndColumnsAdaptWhenFocusIsDisabled() {
+    func testDashboardWorkspaceAndHorizontalFocusMetrics() {
         XCTAssertEqual(
-            IslandGeometryResolver.middleZoneHeight(hasFolders: true, hasTimer: true),
-            IslandGeometryResolver.middleZoneHeight
+            IslandGeometryResolver.workspaceZoneHeight(hasFolders: true, hasShelf: true),
+            IslandGeometryResolver.workspaceZoneHeight
         )
         XCTAssertEqual(
-            IslandGeometryResolver.middleZoneHeight(hasFolders: false, hasTimer: true),
-            IslandGeometryResolver.middleZoneHeight
+            IslandGeometryResolver.workspaceZoneHeight(hasFolders: true, hasShelf: false),
+            IslandGeometryResolver.workspaceZoneHeight
         )
         XCTAssertEqual(
-            IslandGeometryResolver.middleZoneHeight(hasFolders: true, hasTimer: false),
-            IslandGeometryResolver.shelfDrawerExtraHeight
+            IslandGeometryResolver.workspaceZoneHeight(hasFolders: false, hasShelf: true),
+            IslandGeometryResolver.workspaceZoneHeight
         )
         XCTAssertEqual(
-            IslandGeometryResolver.middleZoneHeight(hasFolders: false, hasTimer: false),
+            IslandGeometryResolver.workspaceZoneHeight(hasFolders: false, hasShelf: false),
             0
         )
+        XCTAssertEqual(
+            IslandGeometryResolver.timerZoneHeight(hasTimer: true),
+            IslandGeometryResolver.timerStripHeight
+        )
+        XCTAssertEqual(IslandGeometryResolver.timerZoneHeight(hasTimer: false), 0)
+
+        // Side-by-side Quick Access + Shelf gives Quick Access 2 columns and Shelf 2 columns;
+        // disabling either expands the remaining pane to full width.
+        XCTAssertFalse(IslandGeometryResolver.foldersUseWideGrid(hasShelf: true))
+        XCTAssertTrue(IslandGeometryResolver.foldersUseWideGrid(hasShelf: false))
         XCTAssertEqual(FavoriteFoldersModuleView.columnCount(usesWideGrid: false), 2)
         XCTAssertEqual(FavoriteFoldersModuleView.columnCount(usesWideGrid: true), 3)
+        XCTAssertEqual(IslandGeometryResolver.shelfGridColumnCount(panelWidth: 580, hasFolders: true), 2)
+        XCTAssertEqual(IslandGeometryResolver.shelfGridColumnCount(panelWidth: 580, hasFolders: false), 5)
+
+        // Content height adds horizontal Focus strip independently below the workspace.
+        let withoutFocus = IslandGeometryResolver.preferredDashboardContentHeight(
+            hasSystem: true, isSystemDetailsExpanded: false,
+            hasFolders: true, hasShelf: true, hasTimer: false
+        )
+        let withFocus = IslandGeometryResolver.preferredDashboardContentHeight(
+            hasSystem: true, isSystemDetailsExpanded: false,
+            hasFolders: true, hasShelf: true, hasTimer: true
+        )
+        XCTAssertEqual(
+            withoutFocus,
+            IslandGeometryResolver.systemBarHeight
+                + IslandGeometryResolver.dashboardSectionSpacing
+                + IslandGeometryResolver.workspaceZoneHeight
+        )
+        XCTAssertEqual(
+            withFocus,
+            withoutFocus
+                + IslandGeometryResolver.dashboardSectionSpacing
+                + IslandGeometryResolver.timerStripHeight
+        )
+
         XCTAssertEqual(IslandSurfaceController.defaultHoverRevealDelay, .milliseconds(300))
         XCTAssertEqual(IslandSurfaceController.defaultHoverCollapseDelay, .milliseconds(200))
     }

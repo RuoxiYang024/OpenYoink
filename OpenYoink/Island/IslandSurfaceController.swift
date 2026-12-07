@@ -374,37 +374,14 @@ final class IslandSurfaceController: NSObject {
             return max(300, topInset + bottomInset + 260)
         }
 
-        let hasSystem = islandModuleRegistry.isEnabled(.system)
-        let hasFolders = islandModuleRegistry.isEnabled(.folders)
-        let hasTimer = islandModuleRegistry.isEnabled(.timer)
-        let middleHeight = IslandGeometryResolver.middleZoneHeight(
-            hasFolders: hasFolders,
-            hasTimer: hasTimer
+        let contentHeight = IslandGeometryResolver.preferredDashboardContentHeight(
+            hasSystem: islandModuleRegistry.isEnabled(.system),
+            isSystemDetailsExpanded: islandActivityCoordinator.isSystemDetailsExpanded,
+            hasFolders: islandModuleRegistry.isEnabled(.folders),
+            hasShelf: islandModuleRegistry.isEnabled(.shelf),
+            hasTimer: islandModuleRegistry.isEnabled(.timer)
         )
-        let hasMiddle = middleHeight > 0
-        let hasShelf = islandModuleRegistry.isEnabled(.shelf)
-        let showsShelfDrawer = hasShelf && (
-            !shelfStore.items.isEmpty
-                || islandActivityCoordinator.isDraggingIntoIsland
-                || (!hasSystem && !hasMiddle)
-        )
-
-        var sections: [CGFloat] = []
-        if hasSystem {
-            var systemHeight: CGFloat = 40
-            if islandActivityCoordinator.isSystemDetailsExpanded {
-                systemHeight += IslandGeometryResolver.systemDetailsExtraHeight
-            }
-            sections.append(systemHeight)
-        }
-        if hasMiddle {
-            sections.append(middleHeight)
-        }
-        if showsShelfDrawer {
-            sections.append(IslandGeometryResolver.shelfDrawerExtraHeight)
-        }
-        let gaps = CGFloat(max(0, sections.count - 1)) * 12
-        return topInset + bottomInset + sections.reduce(0, +) + gaps
+        return topInset + bottomInset + contentHeight
     }
 
     private func islandLayout(at point: CGPoint = NSEvent.mouseLocation)
