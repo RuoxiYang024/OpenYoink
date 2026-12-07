@@ -139,15 +139,19 @@ final class DragPayloadBuilderTests: XCTestCase {
         XCTAssertNotNil(writer as? NSURL,
                         "Regular files must use native NSURL so AppKit transfers sandbox extensions during drags.")
 
-        let advertised = advertisedTypes(of: writer)
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertFalse(
+            writer.writableTypes(for: pasteboard).contains(PasteboardTypes.legacyFilenames),
+            "Invalid non-UTI NSFilenamesPboardType must not be returned from writableTypes."
+        )
+        let advertised = pasteboard.types?.map(\.rawValue) ?? []
         XCTAssertTrue(advertised.contains(UTType.fileURL.identifier),
                       "Finder copy requires public.file-url in \(advertised).")
-        XCTAssertFalse(advertised.contains(PasteboardTypes.legacyFilenames.rawValue),
-                       "Invalid non-UTI NSFilenamesPboardType must not be returned from writableTypes.")
+        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue),
+                      "AppKit should bridge public.file-url to NSFilenamesPboardType in \(advertised).")
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) },
                        "A regular file must not advertise file promises.")
 
-        let pasteboard = writtenPasteboard(for: writer)
         XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///tmp/report.pdf")
         XCTAssertEqual(
             pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
@@ -176,13 +180,14 @@ final class DragPayloadBuilderTests: XCTestCase {
         let writer = try XCTUnwrap(DragPayloadBuilder.makePasteboardWriter(for: item, bookmarkService: bookmarkService))
 
         XCTAssertNotNil(writer as? DirectFilePasteboardWriter)
-        let advertised = advertisedTypes(of: writer)
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertFalse(writer.writableTypes(for: pasteboard).contains(PasteboardTypes.legacyFilenames))
+        let advertised = pasteboard.types?.map(\.rawValue) ?? []
         XCTAssertTrue(advertised.contains(UTType.fileURL.identifier))
-        XCTAssertFalse(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
+        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) })
         XCTAssertTrue(advertised.contains(UTType.tiff.identifier),
                       "Image items should advertise the TIFF bitmap fallback.")
-        let pasteboard = writtenPasteboard(for: writer)
         XCTAssertEqual(
             pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
             ["/tmp/pic.png"]
@@ -263,15 +268,16 @@ final class DragPayloadBuilderTests: XCTestCase {
             tutorialSessionToken: token
         ))
 
-        let advertised = advertisedTypes(of: writer)
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertFalse(writer.writableTypes(for: pasteboard).contains(PasteboardTypes.legacyFilenames))
+        let advertised = pasteboard.types?.map(\.rawValue) ?? []
         XCTAssertTrue(advertised.contains(PasteboardTypes.fileURL.rawValue))
-        XCTAssertFalse(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
+        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
         XCTAssertTrue(advertised.contains(PasteboardTypes.tutorialSession.rawValue))
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) })
         XCTAssertNotNil(writer as? DirectFilePasteboardWriter)
         XCTAssertEqual(writer.pasteboardPropertyList(forType: PasteboardTypes.tutorialSession) as? String,
                        token)
-        let pasteboard = writtenPasteboard(for: writer)
         XCTAssertEqual(
             pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
             ["/tmp/OpenYoink 练习文件.txt"]
