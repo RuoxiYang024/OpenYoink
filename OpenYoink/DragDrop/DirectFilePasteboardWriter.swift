@@ -15,9 +15,10 @@ nonisolated final class DirectFilePasteboardWriter: NSObject, NSPasteboardWritin
     }
 
     func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        // Advertise only valid UTIs; AppKit automatically bridges `public.file-url`
+        // to `NSFilenamesPboardType` and `furl` without triggering invalid-UTI errors.
         var result: [NSPasteboard.PasteboardType] = [
             PasteboardTypes.fileURL,
-            PasteboardTypes.legacyFilenames,
         ]
         if tiffDataProvider != nil {
             result.append(PasteboardTypes.tiff)
@@ -36,9 +37,7 @@ nonisolated final class DirectFilePasteboardWriter: NSObject, NSPasteboardWritin
     func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
         switch type {
         case PasteboardTypes.fileURL:
-            fileURL.absoluteString as NSString
-        case PasteboardTypes.legacyFilenames:
-            [fileURL.path] as NSArray
+            (fileURL as NSURL).pasteboardPropertyList(forType: PasteboardTypes.fileURL)
         case PasteboardTypes.tiff where tiffDataProvider != nil:
             tiffDataProvider?()
         case PasteboardTypes.tutorialSession where tutorialSessionToken != nil:

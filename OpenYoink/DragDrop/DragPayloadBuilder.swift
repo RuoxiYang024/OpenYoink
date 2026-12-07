@@ -203,6 +203,12 @@ enum DragPayloadBuilder {
             tiffDataProvider = nil
         }
         if !item.isCut {
+            if tiffDataProvider == nil && tutorialSessionToken == nil {
+                // Native NSURL preserves AppKit's full file-URL drag semantics,
+                // including sandbox read-extension transfer to sandboxed targets
+                // and automatic NSFilenamesPboardType bridging.
+                return sourceURL as NSURL
+            }
             return DirectFilePasteboardWriter(
                 fileURL: sourceURL,
                 tiffDataProvider: tiffDataProvider,

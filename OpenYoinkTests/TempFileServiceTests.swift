@@ -116,4 +116,22 @@ final class TempFileServiceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
     }
+
+    func testUniquePreservingFilenameURL_keepsExactNameAndCleansParentDirectory() throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let service = TempFileService(directoryURL: directory)
+        let kept = try service.uniquePreservingFilenameURL(suggestedName: "合同.pdf")
+        try Data("pdf".utf8).write(to: kept)
+
+        XCTAssertEqual(kept.lastPathComponent, "合同.pdf")
+        let result = service.cleanupOrphans(keepingPaths: [kept.path])
+        XCTAssertEqual(result.removedItemCount, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+
+        let parent = kept.deletingLastPathComponent()
+        try service.removeMaterializedFile(at: kept)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parent.path))
+    }
 }

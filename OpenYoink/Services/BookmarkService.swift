@@ -56,16 +56,33 @@ final class BookmarkService: Sendable {
     init() {}
 
     /// Creates a security-scoped bookmark for a file the app can currently
-    /// access (e.g. one just dropped onto the shelf).
+    /// access (e.g. one just dropped onto the shelf). Tries read-write first
+    /// (needed for writable destinations like Quick Access folder copies), then
+    /// falls back to read-only so cross-sandbox drops (e.g. WeChat) that only
+    /// grant a read sandbox extension still receive a persistent bookmark.
     func createBookmark(for url: URL) throws -> Data {
+        let started = url.startAccessingSecurityScopedResource()
+        defer {
+            if started {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
         do {
             return try url.bookmarkData(
                 options: .withSecurityScope,
                 includingResourceValuesForKeys: nil,
                 relativeTo: nil
             )
-        } catch {
-            throw BookmarkError.creationFailed(url: url, underlying: error)
+        } catch let readWriteError {
+            do {
+                return try url.bookmarkData(
+                    options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            } catch {
+                throw BookmarkError.creationFailed(url: url, underlying: readWriteError)
+            }
         }
     }
 

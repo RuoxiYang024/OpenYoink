@@ -45,6 +45,19 @@ final class TempFileService: Sendable {
         return candidate
     }
 
+    /// Returns a unique file URL inside a fresh per-item subdirectory so the
+    /// file keeps its exact original filename (no UUID prefix) when exported to
+    /// apps like chat clients.
+    func uniquePreservingFilenameURL(suggestedName: String) throws -> URL {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let sanitized = URL(fileURLWithPath: suggestedName).lastPathComponent
+        let name = sanitized.isEmpty ? "file" : sanitized
+        let itemDirectory = directoryURL.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: itemDirectory, withIntermediateDirectories: false)
+        return itemDirectory.appendingPathComponent(name)
+    }
+
     /// The staging directory shared by one batch of receivers. Its name matches
     /// the launch-time age rule; it is never removed during promise callbacks.
     func createPromiseStagingDirectory() throws -> URL {
@@ -68,6 +81,13 @@ final class TempFileService: Sendable {
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
+        let parent = url.deletingLastPathComponent()
+        if parent.standardizedFileURL.path != directoryURL.standardizedFileURL.path,
+           parent.isContained(in: directoryURL),
+           let remaining = try? FileManager.default.contentsOfDirectory(atPath: parent.path),
+           remaining.isEmpty {
+            try? FileManager.default.removeItem(at: parent)
+        }
     }
 
     /// Deletes everything in the managed directory except `keepingPaths` — the
@@ -85,7 +105,9 @@ final class TempFileService: Sendable {
         let keep = Set(keepingPaths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
         for name in names {
             let url = directoryURL.appendingPathComponent(name)
-            guard !keep.contains(url.standardizedFileURL.path) else { continue }
+            let standardized = url.standardizedFileURL.path
+            guard !keep.contains(standardized),
+                  !keep.contains(where: { $0.hasPrefix(standardized + "/") }) else { continue }
             // A promise writer may still be writing into staging. The age rule below
             // reclaims it; orphan cleanup must never delete it unconditionally at launch.
             guard !name.hasPrefix(Self.promiseStagingPrefix) else { continue }

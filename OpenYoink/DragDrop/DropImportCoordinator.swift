@@ -468,8 +468,52 @@ final class DropImportCoordinator {
 
     // MARK: - fileURL
 
+    /// Maximum regular-file size copied into managed storage when macOS refuses
+    /// both read-write and read-only security-scoped bookmarks for a dropped file
+    /// (for example transient files from another sandboxed app container).
+    private static let unbookmarkableCopyLimitBytes: Int64 = 512 * 1024 * 1024
+
     private func fileURLItems(from pasteboard: NSPasteboard) -> [ShelfItem] {
-        pasteboard.fileURLs().map { Self.makeFileBackedItem(for: $0, displayName: $0.lastPathComponent, bookmarkService: bookmarkService, logger: logger) }
+        pasteboard.fileURLs().map { url in
+            let item = Self.makeFileBackedItem(
+                for: url,
+                displayName: url.lastPathComponent,
+                bookmarkService: bookmarkService,
+                logger: logger
+            )
+            guard item.bookmark == nil else { return item }
+            return materializeUnbookmarkableFileIfReadable(url) ?? item
+        }
+    }
+
+    private func materializeUnbookmarkableFileIfReadable(_ url: URL) -> ShelfItem? {
+        guard !url.isContained(in: tempFileService.directoryURL) else { return nil }
+        let started = url.startAccessingSecurityScopedResource()
+        defer {
+            if started {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values?.isRegularFile == true,
+              FileManager.default.isReadableFile(atPath: url.path) else { return nil }
+        let fileSize = Int64(values?.fileSize ?? 0)
+        guard fileSize <= Self.unbookmarkableCopyLimitBytes else { return nil }
+        do {
+            let destination = try tempFileService.uniquePreservingFilenameURL(
+                suggestedName: url.lastPathComponent
+            )
+            try FileManager.default.copyItem(at: url, to: destination)
+            return Self.makeFileBackedItem(
+                for: destination,
+                displayName: url.lastPathComponent,
+                bookmarkService: bookmarkService,
+                logger: logger
+            )
+        } catch {
+            logger.warning("Failed fallback materialization for unbookmarkable file \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     private func scheduleCutMovedItems(

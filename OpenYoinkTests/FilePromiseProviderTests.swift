@@ -212,7 +212,6 @@ final class FilePromiseProviderTests: XCTestCase {
 
         XCTAssertEqual(writer.writableTypes(for: pasteboard), [
             PasteboardTypes.fileURL,
-            PasteboardTypes.legacyFilenames,
         ])
         XCTAssertTrue(pasteboard.writeObjects([writer]))
         XCTAssertEqual(pasteboard.string(forType: PasteboardTypes.fileURL), source.absoluteString)

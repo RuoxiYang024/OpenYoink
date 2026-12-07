@@ -104,7 +104,7 @@ enum PasteboardTypes {
         case .filePromise:
             types.contains { filePromiseTypes.contains($0) }
         case .fileURL:
-            types.contains(fileURL)
+            types.contains(fileURL) || types.contains(legacyFilenames)
         case .image:
             types.contains { imageTypes.contains($0) }
         case .url:

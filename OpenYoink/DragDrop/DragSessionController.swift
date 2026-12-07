@@ -58,9 +58,22 @@ final class DragSessionController: NSObject, NSDraggingSource {
         super.init()
     }
 
+    private static var acceptedAccessLeases: [UUID: BookmarkAccessLease] = [:]
+    private static let acceptedAccessGracePeriod: Duration = .seconds(5)
+
+    private static func retainAcceptedAccess(_ lease: BookmarkAccessLease?) {
+        guard let lease else { return }
+        let token = UUID()
+        acceptedAccessLeases[token] = lease
+        Task { @MainActor in
+            try? await Task.sleep(for: acceptedAccessGracePeriod)
+            acceptedAccessLeases.removeValue(forKey: token)
+        }
+    }
+
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        .copy
+        context == .outsideApplication ? [.copy, .generic] : .copy
     }
 
     /// Prevents macOS from filtering `.copy` down to `.move` (i.e. rejecting the
@@ -89,6 +102,10 @@ final class DragSessionController: NSObject, NSDraggingSource {
             delivery?.noteSessionEnded(id: sessionID, accepted: false)
             return
         }
+        // Keep security-scoped source access alive briefly after an accepted
+        // drop so targets that read the file asynchronously finish cleanly.
+        Self.retainAcceptedAccess(fileAccess)
+        fileAccess = nil
         onSuccessfulDrop?()
         if keepOnShelfWhenDropped || commandHeldAtDrop {
             delivery?.noteSessionEnded(id: sessionID, accepted: true)

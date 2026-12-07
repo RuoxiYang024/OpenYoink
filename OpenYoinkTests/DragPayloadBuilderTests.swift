@@ -136,22 +136,23 @@ final class DragPayloadBuilderTests: XCTestCase {
         let item = ShelfItem(kind: .file, path: "/tmp/report.pdf", displayName: "report.pdf")
         let writer = try XCTUnwrap(DragPayloadBuilder.makePasteboardWriter(for: item, bookmarkService: bookmarkService))
 
-        XCTAssertNotNil(writer as? DirectFilePasteboardWriter,
-                        "Regular files must use a direct writer that preserves every advertised type during a drag.")
+        XCTAssertNotNil(writer as? NSURL,
+                        "Regular files must use native NSURL so AppKit transfers sandbox extensions during drags.")
 
         let advertised = advertisedTypes(of: writer)
         XCTAssertTrue(advertised.contains(UTType.fileURL.identifier),
                       "Finder copy requires public.file-url in \(advertised).")
-        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue),
-                      "Chromium requires filenames in \(advertised).")
+        XCTAssertFalse(advertised.contains(PasteboardTypes.legacyFilenames.rawValue),
+                       "Invalid non-UTI NSFilenamesPboardType must not be returned from writableTypes.")
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) },
-                       "A regular file must use a writer that keeps supplementary types during drags.")
+                       "A regular file must not advertise file promises.")
 
-        XCTAssertEqual(writer.pasteboardPropertyList(forType: .fileURL) as? String,
-                       "file:///tmp/report.pdf")
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///tmp/report.pdf")
         XCTAssertEqual(
-            writer.pasteboardPropertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
-            ["/tmp/report.pdf"]
+            pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
+            ["/tmp/report.pdf"],
+            "AppKit should bridge public.file-url to NSFilenamesPboardType for Chromium/legacy receivers."
         )
     }
 
@@ -159,11 +160,15 @@ final class DragPayloadBuilderTests: XCTestCase {
         let item = ShelfItem(kind: .folder, path: "/tmp/docs", displayName: "docs")
         let writer = try XCTUnwrap(DragPayloadBuilder.makePasteboardWriter(for: item, bookmarkService: bookmarkService))
 
-        XCTAssertNotNil(writer as? DirectFilePasteboardWriter)
+        XCTAssertNotNil(writer as? NSURL)
         let advertised = advertisedTypes(of: writer)
         XCTAssertTrue(advertised.contains(UTType.fileURL.identifier))
-        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) })
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertEqual(
+            pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
+            ["/tmp/docs"]
+        )
     }
 
     func testImageItem_writerAdvertisesDirectFileRepresentationsAndTIFF() throws {
@@ -173,10 +178,15 @@ final class DragPayloadBuilderTests: XCTestCase {
         XCTAssertNotNil(writer as? DirectFilePasteboardWriter)
         let advertised = advertisedTypes(of: writer)
         XCTAssertTrue(advertised.contains(UTType.fileURL.identifier))
-        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
+        XCTAssertFalse(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) })
         XCTAssertTrue(advertised.contains(UTType.tiff.identifier),
                       "Image items should advertise the TIFF bitmap fallback.")
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertEqual(
+            pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
+            ["/tmp/pic.png"]
+        )
     }
 
     func testTextItem_advertisesPlainText() throws {
@@ -255,12 +265,17 @@ final class DragPayloadBuilderTests: XCTestCase {
 
         let advertised = advertisedTypes(of: writer)
         XCTAssertTrue(advertised.contains(PasteboardTypes.fileURL.rawValue))
-        XCTAssertTrue(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
+        XCTAssertFalse(advertised.contains(PasteboardTypes.legacyFilenames.rawValue))
         XCTAssertTrue(advertised.contains(PasteboardTypes.tutorialSession.rawValue))
         XCTAssertFalse(advertised.contains { NSFilePromiseReceiver.readableDraggedTypes.contains($0) })
         XCTAssertNotNil(writer as? DirectFilePasteboardWriter)
         XCTAssertEqual(writer.pasteboardPropertyList(forType: PasteboardTypes.tutorialSession) as? String,
                        token)
+        let pasteboard = writtenPasteboard(for: writer)
+        XCTAssertEqual(
+            pasteboard.propertyList(forType: PasteboardTypes.legacyFilenames) as? [String],
+            ["/tmp/OpenYoink 练习文件.txt"]
+        )
     }
 
     /// Delivery confirmation: once a cut item's promise is written, the sink
