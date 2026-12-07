@@ -4,8 +4,12 @@ import QuartzCore
 
 @MainActor
 final class IslandSurfaceController: NSObject {
-    static let hoverRevealDelay: Duration = .seconds(1)
-    static let hoverCollapseDelay: Duration = .milliseconds(500)
+    static var defaultHoverRevealDelay: Duration {
+        .seconds(SettingsStore.defaultIslandHoverRevealDelay)
+    }
+    static var defaultHoverCollapseDelay: Duration {
+        .seconds(SettingsStore.defaultIslandHoverCollapseDelay)
+    }
     private static let idleDragProbeInterval: Duration = .milliseconds(200)
     private static let activeDragWatchInterval: Duration = .milliseconds(60)
     private static let dragReleaseGraceTicks = 3
@@ -129,6 +133,10 @@ final class IslandSurfaceController: NSObject {
     }
 
     func applySettings() {
+        islandHoverTask?.cancel()
+        islandHoverTask = nil
+        hoverCollapseTask?.cancel()
+        hoverCollapseTask = nil
         islandModuleRegistry.apply(settings: settings)
         if settings.islandEnabled {
             // A regular floating panel is constrained below the menu bar by AppKit.
@@ -781,8 +789,11 @@ final class IslandSurfaceController: NSObject {
                 return
             }
             guard islandHoverTask == nil else { return }
+            let revealDelay = settings.islandHoverRevealDelay
             islandHoverTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: Self.hoverRevealDelay)
+                if revealDelay > 0 {
+                    try? await Task.sleep(for: .seconds(revealDelay))
+                }
                 guard let self, !Task.isCancelled else { return }
                 self.islandHoverTask = nil
                 let currentPoint = NSEvent.mouseLocation
@@ -833,8 +844,9 @@ final class IslandSurfaceController: NSObject {
             return
         }
         guard hoverCollapseTask == nil else { return }
+        let collapseDelay = settings.islandHoverCollapseDelay
         hoverCollapseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.hoverCollapseDelay)
+            try? await Task.sleep(for: .seconds(collapseDelay))
             guard let self, !Task.isCancelled else { return }
             self.hoverCollapseTask = nil
             guard self.settings.islandEnabled,

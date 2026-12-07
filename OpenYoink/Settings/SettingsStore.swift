@@ -249,6 +249,48 @@ final class SettingsStore {
         didSet { save(islandHoverRevealEnabled, forKey: SettingsKeys.islandHoverRevealEnabled) }
     }
 
+    /// Dwell time (seconds) before hovering over the top edge / Island expands it.
+    var islandHoverRevealDelay: Double {
+        didSet {
+            let normalized = Self.normalizedIslandHoverRevealDelay(islandHoverRevealDelay)
+            if normalized != islandHoverRevealDelay { islandHoverRevealDelay = normalized }
+            save(normalized, forKey: SettingsKeys.islandHoverRevealDelay)
+        }
+    }
+
+    /// Grace buffer (seconds) after moving the pointer out before the Island collapses.
+    var islandHoverCollapseDelay: Double {
+        didSet {
+            let normalized = Self.normalizedIslandHoverCollapseDelay(islandHoverCollapseDelay)
+            if normalized != islandHoverCollapseDelay { islandHoverCollapseDelay = normalized }
+            save(normalized, forKey: SettingsKeys.islandHoverCollapseDelay)
+        }
+    }
+
+    nonisolated static let islandHoverRevealDelayRange: ClosedRange<Double> = 0...3.0
+    nonisolated static let defaultIslandHoverRevealDelay: Double = 1.0
+    nonisolated static let islandHoverRevealDelayOptions: [Double] = [0.0, 0.2, 0.5, 1.0, 1.5, 2.0, 3.0]
+
+    nonisolated static let islandHoverCollapseDelayRange: ClosedRange<Double> = 0.1...3.0
+    nonisolated static let defaultIslandHoverCollapseDelay: Double = 0.5
+    nonisolated static let islandHoverCollapseDelayOptions: [Double] = [0.2, 0.5, 0.8, 1.0, 1.5, 2.0, 3.0]
+
+    nonisolated static func normalizedIslandHoverRevealDelay(_ delay: Double) -> Double {
+        guard delay.isFinite else { return defaultIslandHoverRevealDelay }
+        return min(
+            islandHoverRevealDelayRange.upperBound,
+            max(islandHoverRevealDelayRange.lowerBound, (delay * 10).rounded() / 10)
+        )
+    }
+
+    nonisolated static func normalizedIslandHoverCollapseDelay(_ delay: Double) -> Double {
+        guard delay.isFinite else { return defaultIslandHoverCollapseDelay }
+        return min(
+            islandHoverCollapseDelayRange.upperBound,
+            max(islandHoverCollapseDelayRange.lowerBound, (delay * 10).rounded() / 10)
+        )
+    }
+
     /// Expands the Island Shelf when a drag approaches the top-center target.
     /// Off by default so browser tab rearrangement near the menu bar remains
     /// unobstructed; the side shelf keeps its independent edge-drag behavior.
@@ -517,6 +559,12 @@ final class SettingsStore {
         preferredShelfSurface = surfaces.preferred
         islandHoverRevealEnabled = defaults.bool(
             forKey: SettingsKeys.islandHoverRevealEnabled
+        )
+        islandHoverRevealDelay = Self.normalizedIslandHoverRevealDelay(
+            defaults.double(forKey: SettingsKeys.islandHoverRevealDelay)
+        )
+        islandHoverCollapseDelay = Self.normalizedIslandHoverCollapseDelay(
+            defaults.double(forKey: SettingsKeys.islandHoverCollapseDelay)
         )
         islandDragApproachEnabled = defaults.bool(
             forKey: SettingsKeys.islandDragApproachEnabled

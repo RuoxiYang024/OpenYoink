@@ -12,6 +12,8 @@ enum SettingsKeys {
     static let islandShelfEnabled = prefix + "islandShelfEnabled"
     static let preferredShelfSurface = prefix + "preferredShelfSurface"
     static let islandHoverRevealEnabled = prefix + "islandHoverRevealEnabled"
+    static let islandHoverRevealDelay = prefix + "islandHoverRevealDelay"
+    static let islandHoverCollapseDelay = prefix + "islandHoverCollapseDelay"
     static let islandDragApproachEnabled = prefix + "islandDragApproachEnabled"
     static let islandTimerEnabled = prefix + "islandTimerEnabled"
     static let islandFloatingIdleStyle = prefix + "islandFloatingIdleStyle"
@@ -51,6 +53,8 @@ enum SettingsKeys {
             islandShelfEnabled: true,
             preferredShelfSurface: SettingsStore.PreferredShelfSurface.island.rawValue,
             islandHoverRevealEnabled: true,
+            islandHoverRevealDelay: SettingsStore.defaultIslandHoverRevealDelay,
+            islandHoverCollapseDelay: SettingsStore.defaultIslandHoverCollapseDelay,
             islandDragApproachEnabled: true,
             islandTimerEnabled: true,
             islandFloatingIdleStyle: IslandFloatingIdleStyle.dot.rawValue,

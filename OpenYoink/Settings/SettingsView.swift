@@ -338,10 +338,43 @@ private struct TriggerSettingsTab: View {
             Section("Island Reveal") {
                 Toggle("Expand Island on hover", isOn: $settings.islandHoverRevealEnabled)
                     .disabled(!settings.islandEnabled)
+
+                Picker("Hover expand delay", selection: $settings.islandHoverRevealDelay) {
+                    ForEach(
+                        delayOptions(
+                            base: SettingsStore.islandHoverRevealDelayOptions,
+                            current: settings.islandHoverRevealDelay
+                        ),
+                        id: \.self
+                    ) { seconds in
+                        Text(delayOptionLabel(seconds, zeroLabel: String(localized: "Instant (0 s)")))
+                            .tag(seconds)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(!settings.islandEnabled || !settings.islandHoverRevealEnabled)
+                .accessibilityIdentifier("settings.islandHoverRevealDelay")
+
+                Picker("Exit collapse delay", selection: $settings.islandHoverCollapseDelay) {
+                    ForEach(
+                        delayOptions(
+                            base: SettingsStore.islandHoverCollapseDelayOptions,
+                            current: settings.islandHoverCollapseDelay
+                        ),
+                        id: \.self
+                    ) { seconds in
+                        Text(delayOptionLabel(seconds))
+                            .tag(seconds)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(!settings.islandEnabled)
+                .accessibilityIdentifier("settings.islandHoverCollapseDelay")
+
                 Toggle("Expand Island when dragging files near the top", isOn: $settings.islandDragApproachEnabled)
                     .disabled(!settings.islandEnabled)
                     .accessibilityIdentifier("settings.islandDragApproach")
-                Text("Top drag reveal is off by default to keep browser tabs unobstructed. Clicking Island always works.")
+                Text("Dragging files near the top expands immediately. Moving the cursor back inside within the collapse delay keeps the Island open. Clicking Island always works.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Global Hot Key") {
@@ -403,6 +436,19 @@ private struct TriggerSettingsTab: View {
         case .off:
             String(localized: "The shelf won't appear automatically while dragging.")
         }
+    }
+
+    private func delayOptions(base: [Double], current: Double) -> [Double] {
+        if base.contains(current) { return base }
+        return (base + [current]).sorted()
+    }
+
+    private func delayOptionLabel(_ seconds: Double, zeroLabel: String? = nil) -> String {
+        if seconds == 0, let zeroLabel { return zeroLabel }
+        let formatted = seconds.rounded() == seconds
+            ? String(format: "%.0f", seconds)
+            : String(format: "%.1f", seconds)
+        return String(format: String(localized: "%@ s"), formatted)
     }
 }
 

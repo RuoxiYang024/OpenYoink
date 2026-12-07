@@ -221,8 +221,8 @@ final class IslandGeometryResolverTests: XCTestCase {
         )
         XCTAssertEqual(FavoriteFoldersModuleView.columnCount(usesWideGrid: false), 2)
         XCTAssertEqual(FavoriteFoldersModuleView.columnCount(usesWideGrid: true), 3)
-        XCTAssertEqual(IslandSurfaceController.hoverRevealDelay, .seconds(1))
-        XCTAssertEqual(IslandSurfaceController.hoverCollapseDelay, .milliseconds(500))
+        XCTAssertEqual(IslandSurfaceController.defaultHoverRevealDelay, .seconds(1))
+        XCTAssertEqual(IslandSurfaceController.defaultHoverCollapseDelay, .milliseconds(500))
     }
 
     func testKeepExpandedFrameBridgesMenuBarStripAboveFloatingPanel() {

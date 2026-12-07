@@ -4861,10 +4861,40 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "启用实验性正在播放功能？" } }
       }
     },
+    "%@ s" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ s" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@ 秒" } }
+      }
+    },
+    "Dragging files near the top expands immediately. Moving the cursor back inside within the collapse delay keeps the Island open. Clicking Island always works." : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dragging files near the top expands immediately. Moving the cursor back inside within the collapse delay keeps the Island open. Clicking Island always works." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拖动文件靠近顶部时会立即展开；在缓冲时长内将光标移回界面则取消缩回。点击灵动岛始终可用。" } }
+      }
+    },
+    "Exit collapse delay" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Exit collapse delay" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移出缩回缓冲时长" } }
+      }
+    },
     "Expand Island on hover" : {
       "extractionState" : "manual", "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Expand Island on hover" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "悬停时展开灵动岛" } }
+      }
+    },
+    "Hover expand delay" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hover expand delay" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "悬停展开停留时长" } }
+      }
+    },
+    "Instant (0 s)" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Instant (0 s)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "立即（0 秒）" } }
       }
     },
     "Expand Island when dragging files near the top" : {
