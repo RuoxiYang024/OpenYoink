@@ -48,10 +48,19 @@ private extension IslandTimerStore.Mode {
 }
 
 @MainActor
+private func activeTimerFieldEditor() -> NSTextView? {
+    if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor {
+        return editor
+    }
+    return NSApp.windows
+        .compactMap { $0.firstResponder as? NSTextView }
+        .first(where: \.isFieldEditor)
+}
+
+@MainActor
 private func resignTimerFieldEditor() {
-    guard let window = NSApp.keyWindow,
-          let editor = window.firstResponder as? NSTextView,
-          editor.isFieldEditor else { return }
+    guard let editor = activeTimerFieldEditor(),
+          let window = editor.window else { return }
     _ = window.makeFirstResponder(nil)
 }
 
@@ -126,7 +135,11 @@ struct IslandCompactTimerCard: View {
             }
         }
         .onChange(of: minutesFocused) { _, focused in
-            if !focused { commitMinutesField() }
+            if focused {
+                scheduleSelectAllMinutes(expectedText: minutesText)
+            } else {
+                commitMinutesField()
+            }
         }
     }
 
@@ -436,6 +449,27 @@ struct IslandCompactTimerCard: View {
 
     private func commitMinutesField() {
         syncMinutes(effectiveMinutes)
+    }
+
+    private func scheduleSelectAllMinutes(expectedText: String, retriesRemaining: Int = 1) {
+        guard !expectedText.isEmpty else { return }
+        RunLoop.main.perform(inModes: [.default]) {
+            MainActor.assumeIsolated {
+                guard minutesFocused, !titleFocused, minutesText == expectedText else { return }
+                guard let editor = activeTimerFieldEditor() else {
+                    if retriesRemaining > 0 {
+                        scheduleSelectAllMinutes(
+                            expectedText: expectedText,
+                            retriesRemaining: retriesRemaining - 1
+                        )
+                    }
+                    return
+                }
+                guard editor.string == expectedText,
+                      editor.selectedRange().length == 0 else { return }
+                editor.selectAll(nil)
+            }
+        }
     }
 
     private func startTimer() {
