@@ -100,6 +100,26 @@ final class ShelfWindowController: NSObject {
         dragOutController: classicDragOutController
     )
 
+    private lazy var classicHoverController = ClassicShelfHoverController(
+        panel: classicPanel,
+        appState: appState,
+        settings: settings,
+        dropTargetState: classicDropTargetState,
+        transferStore: transferStore,
+        dragStartMonitor: dragStartMonitor,
+        quickLookCoordinator: quickLookCoordinator,
+        activePanelFrame: { [weak self] in
+            guard let self else { return .zero }
+            return self.classicFrameTransition.targetFrame ?? self.classicLogicalFrame
+        },
+        onReveal: { [weak self] in
+            self?.showShelf(animated: true)
+        },
+        onCollapse: { [weak self] in
+            self?.hideShelf(animated: true, suppressHoverUntilPointerExit: false)
+        }
+    )
+
     let islandModules: IslandModules
     var islandActivityCoordinator: IslandActivityCoordinator { islandModules.islandActivityCoordinator }
     var favoriteFolderDropCoordinator: FavoriteFolderDropCoordinator { islandModules.favoriteFolderDropCoordinator }
@@ -242,6 +262,7 @@ final class ShelfWindowController: NSObject {
 
     func shutdown() {
         quickActionLayoutTask?.cancel()
+        classicHoverController.stop()
         islandSurface.shutdown()
     }
 
@@ -324,6 +345,7 @@ final class ShelfWindowController: NSObject {
         appState.showShelf()
         let targetFrame = classicTargetFrame()
         _ = classicFrameTransition.request(targetFrame, currentFrame: classicLogicalFrame)
+        classicHoverController.noteShelfShown()
         guard animated else {
             endClassicMorph()
             classicReveal.showImmediately()
@@ -499,11 +521,14 @@ final class ShelfWindowController: NSObject {
     }
 
     /// Slides out towards the attached edge while fading out.
-    func hideShelf(animated: Bool = true) {
+    func hideShelf(animated: Bool = true, suppressHoverUntilPointerExit: Bool = true) {
         onClassicPresentationRequested?()
         let animated = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard appState.isShelfVisible,
               let generation = classicVisibilityTransition.request(visible: false) else { return }
+        classicHoverController.noteShelfHidden(
+            suppressHoverUntilPointerExit: suppressHoverUntilPointerExit
+        )
         quickActionLayoutTask?.cancel()
         quickActionLayoutTask = nil
         classicResizeGeneration &+= 1
@@ -743,6 +768,7 @@ final class ShelfWindowController: NSObject {
             appState.hideShelf()
         }
 
+        classicHoverController.applySettings()
         islandSurface.applySettings()
     }
 

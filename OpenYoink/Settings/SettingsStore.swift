@@ -275,6 +275,37 @@ final class SettingsStore {
     nonisolated static let defaultIslandHoverCollapseDelay: Double = 0.2
     nonisolated static let islandHoverCollapseDelayOptions: [Double] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
 
+    nonisolated static let defaultClassicHoverRevealDelay: Double = defaultIslandHoverRevealDelay
+    nonisolated static let defaultClassicHoverCollapseDelay: Double = defaultIslandHoverCollapseDelay
+
+    /// Hovering near the attached screen edge or edge tab reveals the Side Shelf.
+    var classicHoverRevealEnabled: Bool {
+        didSet { save(classicHoverRevealEnabled, forKey: SettingsKeys.classicHoverRevealEnabled) }
+    }
+
+    /// Moving the pointer outside the Side Shelf collapses it after `classicHoverCollapseDelay`.
+    var classicHoverCollapseEnabled: Bool {
+        didSet { save(classicHoverCollapseEnabled, forKey: SettingsKeys.classicHoverCollapseEnabled) }
+    }
+
+    /// Dwell time (seconds) before hovering near the Side Shelf edge reveals it.
+    var classicHoverRevealDelay: Double {
+        didSet {
+            let normalized = Self.normalizedIslandHoverRevealDelay(classicHoverRevealDelay)
+            if normalized != classicHoverRevealDelay { classicHoverRevealDelay = normalized }
+            save(normalized, forKey: SettingsKeys.classicHoverRevealDelay)
+        }
+    }
+
+    /// Grace buffer (seconds) after moving the pointer out before the Side Shelf hides.
+    var classicHoverCollapseDelay: Double {
+        didSet {
+            let normalized = Self.normalizedIslandHoverCollapseDelay(classicHoverCollapseDelay)
+            if normalized != classicHoverCollapseDelay { classicHoverCollapseDelay = normalized }
+            save(normalized, forKey: SettingsKeys.classicHoverCollapseDelay)
+        }
+    }
+
     nonisolated static func normalizedIslandHoverRevealDelay(_ delay: Double) -> Double {
         guard delay.isFinite else { return defaultIslandHoverRevealDelay }
         return min(
@@ -599,6 +630,14 @@ final class SettingsStore {
         edgeTabEnabled = defaults.bool(forKey: SettingsKeys.edgeTabEnabled)
         edgeTabIconVisible = defaults.bool(forKey: SettingsKeys.edgeTabIconVisible)
         edgeTabIconSize = Self.normalizedEdgeTabIconSize(defaults.double(forKey: SettingsKeys.edgeTabIconSize))
+        classicHoverRevealEnabled = defaults.bool(forKey: SettingsKeys.classicHoverRevealEnabled)
+        classicHoverCollapseEnabled = defaults.bool(forKey: SettingsKeys.classicHoverCollapseEnabled)
+        classicHoverRevealDelay = Self.normalizedIslandHoverRevealDelay(
+            defaults.double(forKey: SettingsKeys.classicHoverRevealDelay)
+        )
+        classicHoverCollapseDelay = Self.normalizedIslandHoverCollapseDelay(
+            defaults.double(forKey: SettingsKeys.classicHoverCollapseDelay)
+        )
         autoHide = defaults.bool(forKey: SettingsKeys.autoHide)
         keepShelfOpenAfterDrop = defaults.bool(forKey: SettingsKeys.keepShelfOpenAfterDrop)
         autoHideWhenEmpty = defaults.bool(forKey: SettingsKeys.autoHideWhenEmpty)

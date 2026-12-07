@@ -25,6 +25,10 @@ enum SettingsKeys {
     static let edgeTabEnabled = prefix + "edgeTabEnabled"
     static let edgeTabIconVisible = prefix + "edgeTabIconVisible"
     static let edgeTabIconSize = prefix + "edgeTabIconSize"
+    static let classicHoverRevealEnabled = prefix + "classicHoverRevealEnabled"
+    static let classicHoverCollapseEnabled = prefix + "classicHoverCollapseEnabled"
+    static let classicHoverRevealDelay = prefix + "classicHoverRevealDelay"
+    static let classicHoverCollapseDelay = prefix + "classicHoverCollapseDelay"
     static let autoHide = prefix + "autoHide"
     static let keepShelfOpenAfterDrop = prefix + "keepShelfOpenAfterDrop"
     static let autoHideWhenEmpty = prefix + "autoHideWhenEmpty"
@@ -63,6 +67,10 @@ enum SettingsKeys {
             edgeTabEnabled: true,
             edgeTabIconVisible: true,
             edgeTabIconSize: SettingsStore.defaultEdgeTabIconSize,
+            classicHoverRevealEnabled: true,
+            classicHoverCollapseEnabled: true,
+            classicHoverRevealDelay: SettingsStore.defaultClassicHoverRevealDelay,
+            classicHoverCollapseDelay: SettingsStore.defaultClassicHoverCollapseDelay,
             autoHide: false,
             keepShelfOpenAfterDrop: true,
             autoHideWhenEmpty: true,

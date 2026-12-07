@@ -570,4 +570,34 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertFalse(store.islandDragRevealInput.foldersEnabled)
         XCTAssertFalse(IslandDragRevealPolicy.shouldMonitorDragApproach(store.islandDragRevealInput))
     }
+
+    func testClassicHoverRevealAndCollapseSettingsClampAndPersist() throws {
+        let (defaults, name) = try makeSuite()
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertTrue(store.classicHoverRevealEnabled)
+        XCTAssertTrue(store.classicHoverCollapseEnabled)
+        XCTAssertEqual(store.classicHoverRevealDelay, SettingsStore.defaultClassicHoverRevealDelay, accuracy: 0.001)
+        XCTAssertEqual(store.classicHoverCollapseDelay, SettingsStore.defaultClassicHoverCollapseDelay, accuracy: 0.001)
+
+        store.classicHoverRevealEnabled = false
+        store.classicHoverCollapseEnabled = false
+        store.classicHoverRevealDelay = 5.0
+        store.classicHoverCollapseDelay = 3.0
+
+        XCTAssertEqual(store.classicHoverRevealDelay, 1.0, accuracy: 0.001)
+        XCTAssertEqual(store.classicHoverCollapseDelay, 0.5, accuracy: 0.001)
+
+        let reloaded = SettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.classicHoverRevealEnabled)
+        XCTAssertFalse(reloaded.classicHoverCollapseEnabled)
+        XCTAssertEqual(reloaded.classicHoverRevealDelay, 1.0, accuracy: 0.001)
+        XCTAssertEqual(reloaded.classicHoverCollapseDelay, 0.5, accuracy: 0.001)
+
+        store.classicHoverRevealDelay = -1.0
+        store.classicHoverCollapseDelay = .nan
+        XCTAssertEqual(store.classicHoverRevealDelay, 0.0, accuracy: 0.001)
+        XCTAssertEqual(store.classicHoverCollapseDelay, SettingsStore.defaultClassicHoverCollapseDelay, accuracy: 0.001)
+    }
 }

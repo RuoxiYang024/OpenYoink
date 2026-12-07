@@ -4873,6 +4873,12 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拖动文件靠近顶部时会立即展开；在缓冲时长内将光标移回界面则取消缩回。点击灵动岛始终可用。" } }
       }
     },
+    "Auto-hide Side Shelf when pointer leaves" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto-hide Side Shelf when pointer leaves" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移出时自动收起侧边暂存架" } }
+      }
+    },
     "Exit collapse delay" : {
       "extractionState" : "manual", "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Exit collapse delay" } },
@@ -4891,10 +4897,22 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "悬停展开停留时长" } }
       }
     },
+    "Hover near the attached screen edge or edge tab to reveal the Side Shelf; moving the pointer back inside within the collapse delay keeps it open." : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hover near the attached screen edge or edge tab to reveal the Side Shelf; moving the pointer back inside within the collapse delay keeps it open." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "鼠标靠近贴附的屏幕边缘或边缘标签时自动展开；在缓冲时长内移回暂存架则保持打开。" } }
+      }
+    },
     "Instant (0 s)" : {
       "extractionState" : "manual", "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Instant (0 s)" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "立即（0 秒）" } }
+      }
+    },
+    "Reveal Side Shelf on hover" : {
+      "extractionState" : "manual", "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reveal Side Shelf on hover" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "悬停边缘时展开侧边暂存架" } }
       }
     },
     "Expand Island when dragging files near the top" : {

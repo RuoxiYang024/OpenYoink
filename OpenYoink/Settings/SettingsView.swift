@@ -332,6 +332,52 @@ private struct TriggerSettingsTab: View {
         @Bindable var settings = settings
         SettingsForm {
             Section("Side Shelf Reveal") {
+                Toggle("Reveal Side Shelf on hover", isOn: $settings.classicHoverRevealEnabled)
+                    .disabled(!settings.classicShelfEnabled || settings.shelfPosition == .custom)
+                    .accessibilityIdentifier("settings.classicHoverReveal")
+
+                Picker("Hover expand delay", selection: $settings.classicHoverRevealDelay) {
+                    ForEach(
+                        delayOptions(
+                            base: SettingsStore.islandHoverRevealDelayOptions,
+                            current: settings.classicHoverRevealDelay
+                        ),
+                        id: \.self
+                    ) { seconds in
+                        Text(delayOptionLabel(seconds, zeroLabel: String(localized: "Instant (0 s)")))
+                            .tag(seconds)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(
+                    !settings.classicShelfEnabled
+                        || settings.shelfPosition == .custom
+                        || !settings.classicHoverRevealEnabled
+                )
+                .accessibilityIdentifier("settings.classicHoverRevealDelay")
+
+                Toggle("Auto-hide Side Shelf when pointer leaves", isOn: $settings.classicHoverCollapseEnabled)
+                    .disabled(!settings.classicShelfEnabled)
+                    .accessibilityIdentifier("settings.classicHoverCollapse")
+
+                Picker("Exit collapse delay", selection: $settings.classicHoverCollapseDelay) {
+                    ForEach(
+                        delayOptions(
+                            base: SettingsStore.islandHoverCollapseDelayOptions,
+                            current: settings.classicHoverCollapseDelay
+                        ),
+                        id: \.self
+                    ) { seconds in
+                        Text(delayOptionLabel(seconds, zeroLabel: String(localized: "Instant (0 s)")))
+                            .tag(seconds)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(!settings.classicShelfEnabled || !settings.classicHoverCollapseEnabled)
+                .accessibilityIdentifier("settings.classicHoverCollapseDelay")
+
+                Text("Hover near the attached screen edge or edge tab to reveal the Side Shelf; moving the pointer back inside within the collapse delay keeps it open.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("Drag the edge tab to reposition it. File drag reveal is configured below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
