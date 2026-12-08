@@ -591,6 +591,8 @@ struct ShelfItemCard: View {
         var isEnabled = true
         var role: ButtonRole?
         var isVisibleInMenu = true
+        var shortcutKey: KeyEquivalent?
+        var shortcutModifiers: EventModifiers = []
         let perform: () -> Void
     }
 
@@ -629,10 +631,16 @@ struct ShelfItemCard: View {
                                       isEnabled: ItemActions.canOpen(item)) {
                 openPrimaryAction()
             })
-            actions.append(CardAction(id: "reveal", title: String(localized: "Show in Finder"),
-                                      isEnabled: ItemActions.canRevealInFinder(item)) {
+            actions.append(CardAction(id: "reveal",
+                                      title: String(localized: "Reveal in Finder"),
+                                      isEnabled: ItemActions.canRevealInFinder(item),
+                                      shortcutKey: "r",
+                                      shortcutModifiers: .command) {
                 guard let fileServices else { return }
                 ItemActions.revealInFinder(item, bookmarkService: fileServices.bookmarks, tempFileService: fileServices.tempFiles)
+                if presentationStyle == .island {
+                    shelfHideAction?()
+                }
             })
         }
         if let onRecover {
@@ -662,8 +670,14 @@ struct ShelfItemCard: View {
         }
         ForEach(cardActions.filter(\.isVisibleInMenu)) { action in
             if action.role == .destructive { Divider() }
-            Button(action.title, role: action.role, action: action.perform)
-                .disabled(!action.isEnabled)
+            if let key = action.shortcutKey {
+                Button(action.title, role: action.role, action: action.perform)
+                    .keyboardShortcut(key, modifiers: action.shortcutModifiers)
+                    .disabled(!action.isEnabled)
+            } else {
+                Button(action.title, role: action.role, action: action.perform)
+                    .disabled(!action.isEnabled)
+            }
         }
     }
 

@@ -16,6 +16,7 @@ enum SettingsKeys {
     static let islandHoverCollapseDelay = prefix + "islandHoverCollapseDelay"
     static let islandDragApproachEnabled = prefix + "islandDragApproachEnabled"
     static let islandTimerEnabled = prefix + "islandTimerEnabled"
+    static let islandDisplayStyle = prefix + "islandDisplayStyle"
     static let islandFloatingIdleStyle = prefix + "islandFloatingIdleStyle"
     static let islandModuleConfiguration = prefix + "islandModuleConfiguration"
     static let islandModuleConfigurationCorruptBackup =
@@ -61,6 +62,7 @@ enum SettingsKeys {
             islandHoverCollapseDelay: SettingsStore.defaultIslandHoverCollapseDelay,
             islandDragApproachEnabled: true,
             islandTimerEnabled: true,
+            islandDisplayStyle: IslandDisplayStyle.notch.rawValue,
             islandFloatingIdleStyle: IslandFloatingIdleStyle.dot.rawValue,
             shelfWidth: 320.0,
             shelfEdgeOffset: 0.5,

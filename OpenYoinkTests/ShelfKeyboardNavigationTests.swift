@@ -182,6 +182,98 @@ final class ShelfKeyboardNavigationTests: XCTestCase {
         XCTAssertEqual(interaction.expandedStackID, stack.id)
         XCTAssertEqual(islandCollapseCount, 1)
     }
+
+    func testKeyboardRouterCommandRRevealsInFinderForQuickAccessAndShelf() throws {
+        let suiteName = "OpenYoink.ShelfKeyboardRouterRevealTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OpenYoink-RevealTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let tempFile = tempDir.appendingPathComponent("sample.txt")
+        try "hello".write(to: tempFile, atomically: true, encoding: .utf8)
+
+        let settings = SettingsStore(defaults: defaults)
+        let fileItem = ShelfItem(kind: .file, path: tempFile.path, displayName: "sample.txt")
+        let store = ShelfStore(items: [fileItem])
+        let interaction = ShelfInteractionState()
+        interaction.focusedItemID = fileItem.id
+
+        let bookmarks = BookmarkService()
+        defer { bookmarks.stopAccessingAll() }
+        let tempFiles = TempFileService()
+        let notices = ShelfNoticeModel()
+
+        var revealedFavorites: [[URL]] = []
+        let favorites = FavoriteFoldersStore(
+            bookmarkService: bookmarks,
+            revealer: { revealedFavorites.append($0) }
+        )
+        _ = favorites.addFolders([tempFile])
+        favorites.select(favorites.items[0].id)
+
+        var revealedShelf: [[URL]] = []
+        let runner = ShelfActionRunner(
+            bookmarkService: bookmarks,
+            notices: notices,
+            revealFiles: { revealedShelf.append($0) }
+        )
+        let quickLook = QuickLookCoordinator(
+            store: store,
+            bookmarkService: bookmarks,
+            tempFileService: tempFiles,
+            panelProvider: { QuickLookPanelSpy() }
+        )
+
+        var islandCollapseCount = 0
+        let router = ShelfKeyboardRouter(
+            settings: settings,
+            store: store,
+            interaction: interaction,
+            favoriteFoldersStore: favorites,
+            bookmarkService: bookmarks,
+            notices: notices,
+            shelfActionRunner: runner,
+            itemRecoveryController: ItemRecoveryController(
+                store: store, bookmarkService: bookmarks, notices: notices, openStorageRecovery: {}
+            ),
+            quickLookCoordinator: quickLook,
+            tempFileService: tempFiles,
+            hideShelf: { _ in },
+            collapseIsland: { _ in islandCollapseCount += 1 },
+            withUserRemoval: { $0() }
+        )
+        let window = ShelfPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 300),
+            styleMask: [.nonactivatingPanel, .borderless],
+            backing: .buffered,
+            defer: false
+        )
+        let cmdR = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: 0, context: nil, characters: "r", charactersIgnoringModifiers: "r",
+            isARepeat: false, keyCode: 15
+        ))
+
+        // Quick Access Cmd+R reveals selected favorite and collapses Island.
+        XCTAssertTrue(router.handle(cmdR, in: window, isIsland: true, module: .folders))
+        XCTAssertEqual(revealedFavorites.count, 1)
+        XCTAssertEqual(revealedFavorites[0].first?.standardizedFileURL, tempFile.standardizedFileURL)
+        XCTAssertEqual(islandCollapseCount, 1)
+
+        // Island Shelf Cmd+R reveals focused shelf file and collapses Island.
+        XCTAssertTrue(router.handle(cmdR, in: window, isIsland: true, module: .shelf))
+        XCTAssertEqual(revealedShelf.count, 1)
+        XCTAssertEqual(revealedShelf[0].first?.standardizedFileURL, tempFile.standardizedFileURL)
+        XCTAssertEqual(islandCollapseCount, 2)
+
+        // Classic Side Shelf Cmd+R reveals without collapsing Island.
+        XCTAssertTrue(router.handle(cmdR, in: window, isIsland: false, module: .shelf))
+        XCTAssertEqual(revealedShelf.count, 2)
+        XCTAssertEqual(islandCollapseCount, 2)
+    }
 }
 
 @MainActor

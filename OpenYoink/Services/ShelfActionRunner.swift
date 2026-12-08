@@ -16,7 +16,7 @@ enum ShelfAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .share: String(localized: "Share")
         case .copyPath: String(localized: "Copy Path")
-        case .revealInFinder: String(localized: "Show in Finder")
+        case .revealInFinder: String(localized: "Reveal in Finder")
         }
     }
 

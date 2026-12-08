@@ -431,6 +431,16 @@ private struct FavoriteFolderTile: View {
             }
         }
 
+        Button("Reveal in Finder") {
+            onInteract?()
+            store.select(item.id)
+            if store.revealInFinder(item.id) {
+                shelfHideAction?()
+            }
+        }
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(isUnavailable)
+
         Menu("Open With") {
             let applications = store.applicationURLs(for: item.id)
             let defaultApplication = store.defaultApplicationURL(for: item.id)

@@ -84,11 +84,11 @@ final class ShelfKeyboardRouter {
         }
         if modifiers == [.command, .shift],
            event.charactersIgnoringModifiers?.lowercased() == "j" {
-            return performKeyboardAction(.revealInFinder)
+            return performKeyboardAction(.revealInFinder, isIsland: isIsland)
         }
         if modifiers == [.command, .shift],
            event.charactersIgnoringModifiers?.lowercased() == "s" {
-            return performKeyboardAction(.share, relativeTo: sourcePanel.contentView)
+            return performKeyboardAction(.share, relativeTo: sourcePanel.contentView, isIsland: isIsland)
         }
 
         if modifiers == .command {
@@ -100,6 +100,8 @@ final class ShelfKeyboardRouter {
                 return true
             case "c":
                 return copyKeyboardItems()
+            case "r":
+                return performKeyboardAction(.revealInFinder, isIsland: isIsland)
             default:
                 return false
             }
@@ -168,6 +170,13 @@ final class ShelfKeyboardRouter {
         _ event: NSEvent,
         modifiers: NSEvent.ModifierFlags
     ) -> Bool {
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if (modifiers == .command && key == "r")
+            || (modifiers == [.command, .shift] && key == "j") {
+            guard favoriteFoldersStore.revealSelectedInFinder() else { return false }
+            collapseIsland(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            return true
+        }
         guard modifiers.isEmpty else { return false }
         let columnCount = FavoriteFoldersModuleView.columnCount(
             usesWideGrid: IslandGeometryResolver.foldersUseWideGrid(
@@ -303,12 +312,16 @@ final class ShelfKeyboardRouter {
     }
 
     private func performKeyboardAction(_ action: ShelfAction,
-                                       relativeTo anchorView: NSView? = nil) -> Bool {
+                                       relativeTo anchorView: NSView? = nil,
+                                       isIsland: Bool = false) -> Bool {
         let items = keyboardActionItems()
         guard !items.isEmpty, ShelfActionCatalog.canPerform(action, on: items) else {
             return false
         }
-        shelfActionRunner.perform(action, on: items, relativeTo: anchorView)
+        let result = shelfActionRunner.perform(action, on: items, relativeTo: anchorView)
+        if action == .revealInFinder, result.state == .completed, isIsland {
+            collapseIsland(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
         return true
     }
 

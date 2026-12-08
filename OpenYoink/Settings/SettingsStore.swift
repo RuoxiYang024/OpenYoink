@@ -347,6 +347,12 @@ final class SettingsStore {
         set { setIslandModuleEnabled(newValue, id: .timer) }
     }
 
+    /// Controls whether the Island anchors flush to the top edge (notch style)
+    /// or floats below the menu bar.
+    var islandDisplayStyle: IslandDisplayStyle {
+        didSet { save(islandDisplayStyle.rawValue, forKey: SettingsKeys.islandDisplayStyle) }
+    }
+
     /// Displays without a notch: what the collapsed Island shows while idle,
     /// so the floating pill doesn't sit on top of other apps' toolbars.
     var islandFloatingIdleStyle: IslandFloatingIdleStyle {
@@ -611,6 +617,9 @@ final class SettingsStore {
             forKey: SettingsKeys.islandDragApproachEnabled
         )
         let resolvedIslandTimerEnabled = defaults.bool(forKey: SettingsKeys.islandTimerEnabled)
+        let rawDisplayStyle = defaults.string(forKey: SettingsKeys.islandDisplayStyle)
+            .flatMap(IslandDisplayStyle.init(rawValue:))
+        islandDisplayStyle = (rawDisplayStyle == .floating) ? .floating : .notch
         islandFloatingIdleStyle = defaults.string(forKey: SettingsKeys.islandFloatingIdleStyle)
             .flatMap(IslandFloatingIdleStyle.init(rawValue:)) ?? .dot
         islandModuleConfiguration = migration.resolveModules(

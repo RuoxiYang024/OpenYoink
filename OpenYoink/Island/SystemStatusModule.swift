@@ -366,6 +366,26 @@ actor SystemStatusSampler: SystemStatusProviding {
         }
     }
 
+    private static let machTimebase: mach_timebase_info_data_t = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        if info.denom == 0 {
+            info.numer = 1
+            info.denom = 1
+        }
+        return info
+    }()
+
+    /// Converts Mach absolute time ticks (24 MHz on Apple Silicon) to nanoseconds
+    /// without overflowing `UInt64` for long-running processes.
+    private static func machTicksToNanoseconds(_ ticks: UInt64) -> UInt64 {
+        let numer = UInt64(machTimebase.numer)
+        let denom = UInt64(machTimebase.denom)
+        guard numer != denom else { return ticks }
+        let (quotient, remainder) = ticks.quotientAndRemainder(dividingBy: denom)
+        return quotient &* numer &+ (remainder &* numer) / denom
+    }
+
     private func readTopApplications(
         _ applications: [RunningApp],
         at date: Date
@@ -385,7 +405,9 @@ actor SystemStatusSampler: SystemStatusProviding {
                 )
             }
             guard result == expectedSize else { continue }
-            let cpuNanoseconds = info.pti_total_user &+ info.pti_total_system
+            let cpuNanoseconds = Self.machTicksToNanoseconds(
+                info.pti_total_user &+ info.pti_total_system
+            )
             nextCounters[application.pid] = .init(
                 cpuNanoseconds: cpuNanoseconds,
                 sampledAt: date
