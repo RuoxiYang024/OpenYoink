@@ -274,31 +274,31 @@ final class EdgeTabLayoutTests: XCTestCase {
     }
 
     func testTargetFrame_edgeOffsetFlowsThrough() {
-        // One item → compact height 192 (title plus status line); offset 0 → bottom right.
+        // One item → 2-column compact width 240, height 192; offset 0 → bottom right.
         XCTAssertEqual(
             ShelfLayoutEngine.targetFrame(position: .right, width: 320, itemCount: 1,
                                           mouseLocation: CGPoint(x: 500, y: 500),
                                           screens: [mainScreen], persistedCustomFrame: nil,
                                           edgeOffset: 0),
-            CGRect(x: 1600, y: 60, width: 320, height: 192)
+            CGRect(x: 1680, y: 60, width: 240, height: 192)
         )
-        // offset 1 → top: y = 60 + 860 = 920.
+        // offset 1 → top: y = 60 + 828 = 888.
         XCTAssertEqual(
             ShelfLayoutEngine.targetFrame(position: .left, width: 320, itemCount: 1,
                                           mouseLocation: CGPoint(x: 500, y: 500),
                                           screens: [mainScreen], persistedCustomFrame: nil,
                                           edgeOffset: 1),
-            CGRect(x: 0, y: 888, width: 320, height: 192)
+            CGRect(x: 0, y: 888, width: 240, height: 192)
         )
     }
 
     func testTargetFrame_defaultOffsetKeepsLegacyCentering() {
-        // No edgeOffset: centered with the status line, y = 474.
+        // No edgeOffset: centered with the status line, y = 474, 2-column compact width 240.
         XCTAssertEqual(
             ShelfLayoutEngine.targetFrame(position: .left, width: 300, itemCount: 1,
                                           mouseLocation: CGPoint(x: 500, y: 500),
                                           screens: [mainScreen], persistedCustomFrame: nil),
-            CGRect(x: 0, y: 474, width: 300, height: 192)
+            CGRect(x: 0, y: 474, width: 240, height: 192)
         )
     }
 }

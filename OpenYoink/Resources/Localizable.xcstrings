@@ -2097,19 +2097,19 @@
         }
       }
     },
-    "Click the Island to expand. While dragging files, hold at the top screen edge above the Island for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open.": {
+    "Click at the top screen edge above the Island to expand. While dragging files, hold there for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click the Island to expand. While dragging files, hold at the top screen edge above the Island for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open."
+            "value": "Click at the top screen edge above the Island to expand. While dragging files, hold there for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击灵动岛展开。拖拽文件时，将光标触顶停留在灵动岛上方达到延迟后展开；在缓冲时长内将光标移回界面则取消缩回。"
+            "value": "在灵动岛上方的屏幕最顶边点击即可展开。拖拽文件时，触顶停留达到延迟后展开；在缓冲时长内将光标移回界面则取消缩回。"
           }
         }
       }
@@ -5108,19 +5108,19 @@
         }
       }
     },
-    "Hold ⌘ while dropping to move the original here": {
+    "Hold ⌘ on drag-out to keep": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold ⌘ while dropping to move the original here"
+            "value": "Hold ⌘ on drag-out to keep"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按住 ⌘ 拖入可将原文件移动到此处"
+            "value": "拖出时按住 ⌘ 保留"
           }
         }
       }
@@ -12285,19 +12285,19 @@
         }
       }
     },
-    "⌘⇧Space to toggle the shelf": {
+    "⌘⇧Space to toggle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘⇧Space to toggle the shelf"
+            "value": "⌘⇧Space to toggle"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘⇧Space 唤出/隐藏暂存架"
+            "value": "⌘⇧Space 开关暂存架"
           }
         }
       }

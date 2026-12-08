@@ -260,9 +260,12 @@ final class IslandSurfaceController: NSObject {
             isRevealed: isFloatingIslandRevealed
         )
         let current = coordinator.floatingPresentation
+        panel.ignoresMouseEvents = shouldIgnoreMouseEvents(
+            for: layout,
+            floatingPresentation: next
+        )
         guard next != current else { return }
         coordinator.floatingPresentation = next
-        panel.ignoresMouseEvents = next == .hidden
         if next == .capsule {
             floatingShrinkTask?.cancel()
             floatingShrinkTask = nil
@@ -287,6 +290,21 @@ final class IslandSurfaceController: NSObject {
                 self.scheduleIslandLayoutUpdate()
             }
         }
+    }
+
+    /// Lets clicks pass straight through the collapsed Island window to
+    /// browser tabs or menu-bar items underneath; top-edge clicks are detected
+    /// by `pointerMonitor` using `topEdgeClickFrame`.
+    private func shouldIgnoreMouseEvents(
+        for layout: IslandGeometryResolver.Layout,
+        floatingPresentation: IslandFloatingPresentation
+    ) -> Bool {
+        guard !islandActivityCoordinator.surfaceState.isExpanded else { return false }
+        if floatingPresentation == .hidden { return true }
+        if !layout.attachedToScreenTop && !settings.islandDragApproachEnabled {
+            return false
+        }
+        return true
     }
 
     /// Dot / hidden mode: the pill comes back when the pointer reaches the
@@ -945,10 +963,15 @@ final class IslandSurfaceController: NSObject {
             if !settings.islandHoverRevealEnabled {
                 updateFloatingReveal(at: point, layout: layout)
             }
-            let inHoverZone = layout.containsHoverActivationPoint(
-                point,
-                floatingPresentation: islandActivityCoordinator.floatingPresentation
-            )
+            let inHoverZone = settings.islandHoverRevealEnabled
+                ? layout.containsHoverActivationPoint(
+                    point,
+                    floatingPresentation: islandActivityCoordinator.floatingPresentation
+                )
+                : layout.containsCompactClickPoint(
+                    point,
+                    floatingPresentation: islandActivityCoordinator.floatingPresentation
+                )
             islandActivityCoordinator.setPointerHovering(inHoverZone)
             guard settings.islandHoverRevealEnabled,
                   islandActivityCoordinator.canRevealOnHover,

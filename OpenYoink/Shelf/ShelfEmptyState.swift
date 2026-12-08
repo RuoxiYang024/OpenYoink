@@ -11,14 +11,14 @@ struct ShelfEmptyState: View {
                 Text("Drop files here")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                // The two drop modes (plain drop = reference; ⌘-drop = move the original in).
-                Text("Hold ⌘ while dropping to move the original here")
+                Text("Hold ⌘ on drag-out to keep")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
-                Text("⌘⇧Space to toggle the shelf")
+                Text("⌘⇧Space to toggle")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
+            .multilineTextAlignment(.center)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("shelf.emptyState")

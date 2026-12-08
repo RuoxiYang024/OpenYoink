@@ -229,30 +229,24 @@ struct IslandRootView: View {
 
     private var compactContent: some View {
         ZStack {
-            Button {
-                coordinator.show(module: defaultOpenModule)
-            } label: {
-                if hasPhysicalNotch {
-                    physicalNotchCompactContent
-                } else {
-                    HStack(spacing: 8) {
-                        compactLeading
-                        compactSummary
-                        Spacer(minLength: 4)
-                        compactTrailing
-                    }
-                    .padding(.horizontal, attachedToScreenTop ? 14 : 12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if hasPhysicalNotch {
+                physicalNotchCompactContent
+            } else {
+                HStack(spacing: 8) {
+                    compactLeading
+                    compactSummary
+                    Spacer(minLength: 4)
+                    compactTrailing
                 }
+                .padding(.horizontal, attachedToScreenTop ? 14 : 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .buttonStyle(.plain)
-            .contentShape(Rectangle())
-            .accessibilityLabel(Text(compactAccessibilityLabel))
-            .accessibilityHint(Text("Open OpenYoink Island"))
-            .help(Text("Open OpenYoink Island"))
         }
-        // The panel keeps a transparent strip below the real camera housing so
-        // clicking remains easy. Only the content above draws pixels.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(compactAccessibilityLabel))
+        .accessibilityHint(Text("Open OpenYoink Island"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { coordinator.show(module: defaultOpenModule) }
         .contentShape(Rectangle())
         .background {
             if !hasPhysicalNotch {

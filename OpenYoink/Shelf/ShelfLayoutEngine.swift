@@ -15,6 +15,11 @@ enum ShelfLayoutEngine {
     /// Only if there is no screen at all, which a running Mac always has.
     static let fallbackSize = CGSize(width: 320, height: 600)
 
+    /// Edge-attached Side Shelf stays at a 2-column width for 0–2 items, then
+    /// expands to the user's configured `shelfWidth` once a 3rd item arrives.
+    static let compactColumnLimit = 2
+    static let compactTwoColumnWidth: CGFloat = 240
+
     /// Must match `ShelfView.columnWidth` / `.gridSpacing`, or the column count
     /// would disagree with SwiftUI's adaptive grid.
     static let gridColumnMinimum: CGFloat = 84
@@ -42,6 +47,11 @@ enum ShelfLayoutEngine {
     /// screens. Same rule as `NSScreen.containing(_:)`.
     static func targetScreen(mouseLocation: CGPoint, screens: [ScreenGeometry]) -> ScreenGeometry? {
         screens.first { $0.frame.contains(mouseLocation) } ?? screens.first
+    }
+
+    static func adaptivePanelWidth(configuredWidth: CGFloat, itemCount: Int) -> CGFloat {
+        guard itemCount <= compactColumnLimit else { return configuredWidth }
+        return min(configuredWidth, compactTwoColumnWidth)
     }
 
     static func columnCount(forPanelWidth width: CGFloat) -> Int {
@@ -313,14 +323,15 @@ enum ShelfLayoutEngine {
         }
         switch position {
         case .left, .right:
+            let effectiveWidth = adaptivePanelWidth(configuredWidth: width, itemCount: itemCount)
             let height = contentHeight(itemCount: itemCount,
-                                       panelWidth: width,
+                                       panelWidth: effectiveWidth,
                                        visibleHeight: screen.visibleFrame.height,
                                        hasActivity: hasActivity,
                                        hasQuickActions: hasQuickActions,
                                        hasSearchControls: hasSearchControls)
             // left/right always produce an edge frame; only .custom returns nil.
-            return edgeAttachedFrame(position: position, width: width, height: height,
+            return edgeAttachedFrame(position: position, width: effectiveWidth, height: height,
                                      visibleFrame: screen.visibleFrame, edgeOffset: edgeOffset)
                 ?? CGRect(origin: .zero, size: fallbackSize)
         case .custom:

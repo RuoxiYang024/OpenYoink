@@ -158,31 +158,56 @@ final class ShelfLayoutEngineTests: XCTestCase {
 
     func testTargetFrame_edgePositionsFollowMouseScreen() {
         let screens = [mainScreen, secondaryScreen]
-        // Pointer on the secondary → its right edge; one item, one row with the
-// status line = 192, centered.
+        // Pointer on the secondary → its right edge; one item stays at the
+        // 2-column compact width (240) and one row height (192), centered.
         XCTAssertEqual(
             ShelfLayoutEngine.targetFrame(position: .right, width: 320, itemCount: 1,
                                           mouseLocation: CGPoint(x: 2000, y: 100),
                                           screens: screens, persistedCustomFrame: nil),
-            CGRect(x: 4160, y: 636.5, width: 320, height: 192)
+            CGRect(x: 4240, y: 636.5, width: 240, height: 192)
         )
         // Pointer on the main screen → its left edge.
         XCTAssertEqual(
             ShelfLayoutEngine.targetFrame(position: .left, width: 300, itemCount: 1,
                                           mouseLocation: CGPoint(x: 500, y: 500),
                                           screens: screens, persistedCustomFrame: nil),
-            CGRect(x: 0, y: 474, width: 300, height: 192)
+            CGRect(x: 0, y: 474, width: 240, height: 192)
         )
     }
 
     func testTargetFrame_emptyShelfUsesCompactEmptyHeight() {
-        // Empty: compact height 200, centered → y = 60 + (1020−200)/2 = 470.
+        // Empty: 2-column compact width 240 and compact height 200, centered → y = 470.
         XCTAssertEqual(
             ShelfLayoutEngine.targetFrame(position: .right, width: 320, itemCount: 0,
                                           mouseLocation: CGPoint(x: 500, y: 500),
                                           screens: [mainScreen], persistedCustomFrame: nil),
-            CGRect(x: 1600, y: 470, width: 320, height: 200)
+            CGRect(x: 1680, y: 470, width: 240, height: 200)
         )
+    }
+
+    func testAdaptivePanelWidth_staysTwoColumnsUpToTwoItemsThenExpands() {
+        for count in 0...2 {
+            XCTAssertEqual(ShelfLayoutEngine.adaptivePanelWidth(configuredWidth: 320, itemCount: count), 240)
+        }
+        XCTAssertEqual(ShelfLayoutEngine.columnCount(forPanelWidth: ShelfLayoutEngine.compactTwoColumnWidth), 2)
+        XCTAssertEqual(ShelfLayoutEngine.adaptivePanelWidth(configuredWidth: 320, itemCount: 3), 320)
+        XCTAssertEqual(ShelfLayoutEngine.adaptivePanelWidth(configuredWidth: 420, itemCount: 3), 420)
+        XCTAssertEqual(ShelfLayoutEngine.adaptivePanelWidth(configuredWidth: 200, itemCount: 1), 200)
+
+        // Two items stay at compact width (240); adding a 3rd expands to 320 while keeping right edge fixed.
+        let twoItems = ShelfLayoutEngine.targetFrame(
+            position: .right, width: 320, itemCount: 2,
+            mouseLocation: CGPoint(x: 500, y: 500),
+            screens: [mainScreen], persistedCustomFrame: nil
+        )
+        let threeItems = ShelfLayoutEngine.targetFrame(
+            position: .right, width: 320, itemCount: 3,
+            mouseLocation: CGPoint(x: 500, y: 500),
+            screens: [mainScreen], persistedCustomFrame: nil
+        )
+        XCTAssertEqual(twoItems, CGRect(x: 1680, y: 474, width: 240, height: 192))
+        XCTAssertEqual(threeItems, CGRect(x: 1600, y: 474, width: 320, height: 192))
+        XCTAssertEqual(twoItems.maxX, threeItems.maxX)
     }
 
     func testTargetFrame_customWithoutPersistedStartsAtRightEdge() {
@@ -331,7 +356,7 @@ final class ShelfLayoutEngineTests: XCTestCase {
                                           mouseLocation: CGPoint(x: 500, y: 500),
                                           screens: [mainScreen],
                                           persistedCustomFrame: nil),
-            CGRect(x: 1600, y: 452, width: 320, height: 236)
+            CGRect(x: 1680, y: 452, width: 240, height: 236)
         )
     }
 

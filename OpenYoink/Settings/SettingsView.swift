@@ -441,7 +441,7 @@ private struct TriggerSettingsTab: View {
                 )
                 .accessibilityIdentifier("settings.islandDragRevealDelay")
 
-                Text("Click the Island to expand. While dragging files, hold at the top screen edge above the Island for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open.")
+                Text("Click at the top screen edge above the Island to expand. While dragging files, hold there for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Global Hot Key") {

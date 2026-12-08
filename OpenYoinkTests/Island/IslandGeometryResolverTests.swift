@@ -382,6 +382,36 @@ final class IslandGeometryResolverTests: XCTestCase {
     }
 
     func testCompactClickHitIncludesTopEdgePinnedPointer() {
+        let notchScreen = IslandGeometryResolver.ScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1470, height: 956),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1470, height: 924),
+            safeAreaTop: 32,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 924, width: 645, height: 32),
+            auxiliaryTopRightArea: CGRect(x: 825, y: 924, width: 645, height: 32)
+        )
+        let notchLayout = IslandGeometryResolver.resolve(screen: notchScreen, displayStyle: .notch)
+        // Pinned top edge and inside the 6 pt top band expand on click.
+        XCTAssertTrue(notchLayout.containsCompactClickPoint(
+            CGPoint(x: 735, y: 956), floatingPresentation: .capsule
+        ))
+        XCTAssertTrue(notchLayout.containsCompactClickPoint(
+            CGPoint(x: 735, y: 950), floatingPresentation: .capsule
+        ))
+        // Mid-menu-bar, lower notch edge, and browser-tab region underneath never trigger.
+        XCTAssertFalse(notchLayout.containsCompactClickPoint(
+            CGPoint(x: 735, y: 949), floatingPresentation: .capsule
+        ))
+        XCTAssertFalse(notchLayout.containsCompactClickPoint(
+            CGPoint(x: 735, y: 924), floatingPresentation: .capsule
+        ))
+        XCTAssertFalse(notchLayout.containsCompactClickPoint(
+            CGPoint(x: 735, y: 918), floatingPresentation: .capsule
+        ))
+        // Top edge outside the compact Island width never triggers.
+        XCTAssertFalse(notchLayout.containsCompactClickPoint(
+            CGPoint(x: 590, y: 956), floatingPresentation: .capsule
+        ))
+
         let externalScreen = geometry(x: 0, width: 1920, height: 1080)
         let attachedLayout = IslandGeometryResolver.resolve(screen: externalScreen, displayStyle: .notch)
         XCTAssertTrue(attachedLayout.containsCompactClickPoint(
@@ -391,10 +421,21 @@ final class IslandGeometryResolverTests: XCTestCase {
             CGPoint(x: 960, y: 1080), floatingPresentation: .dot
         ))
         XCTAssertFalse(attachedLayout.containsCompactClickPoint(
+            CGPoint(x: 960, y: 1060), floatingPresentation: .capsule
+        ))
+        XCTAssertFalse(attachedLayout.containsCompactClickPoint(
             CGPoint(x: 960, y: 1080), floatingPresentation: .hidden
         ))
         XCTAssertFalse(attachedLayout.containsCompactClickPoint(
             CGPoint(x: 400, y: 1080), floatingPresentation: .capsule
+        ))
+
+        let floatingLayout = IslandGeometryResolver.resolve(screen: notchScreen, displayStyle: .floating)
+        XCTAssertFalse(floatingLayout.containsCompactClickPoint(
+            floatingLayout.compactFrame.center, floatingPresentation: .capsule
+        ))
+        XCTAssertTrue(floatingLayout.containsCompactClickPoint(
+            CGPoint(x: 735, y: 956), floatingPresentation: .capsule
         ))
     }
 

@@ -126,28 +126,31 @@ enum IslandGeometryResolver {
                           height: topEdge - minY)
         }
 
-        /// Returns whether clicking at `point` hits the collapsed Island.
-        /// Extends slightly past `screenFrame.maxY` when attached to the top
-        /// edge because `CGRect.contains` excludes pointers pinned at `maxY`.
+        /// Narrow screen-top click band aligned to the collapsed Island width.
+        /// Extends slightly past `screenFrame.maxY` because `CGRect.contains`
+        /// excludes pointers pinned at `y == screenFrame.maxY`.
+        var topEdgeClickFrame: CGRect {
+            let topReference = screenFrame.isEmpty ? compactFrame.maxY : screenFrame.maxY
+            let topEdge = max(topReference, compactFrame.maxY) + 4
+            let minY = topReference - IslandGeometryResolver.topEdgeClickBandHeight
+            return CGRect(x: compactFrame.minX,
+                          y: minY,
+                          width: compactFrame.width,
+                          height: max(0, topEdge - minY))
+        }
+
+        /// Returns whether clicking at `point` may expand the collapsed Island.
+        /// Requires touching the very top screen edge (`topEdgeClickFrame`) so
+        /// clicking browser tabs or toolbar controls below the notch never
+        /// opens the Island accidentally.
         func containsCompactClickPoint(
             _ point: CGPoint,
             floatingPresentation: IslandFloatingPresentation
         ) -> Bool {
-            if hasPhysicalNotch {
-                return physicalNotchHoverFrame.contains(point)
+            if !hasPhysicalNotch, floatingPresentation == .hidden {
+                return false
             }
-            let base: CGRect
-            switch floatingPresentation {
-            case .capsule: base = compactFrame
-            case .dot: base = floatingDotFrame
-            case .hidden: return false
-            }
-            guard attachedToScreenTop else { return base.contains(point) }
-            let topEdge = max(screenFrame.maxY, base.maxY) + 4
-            return CGRect(x: base.minX,
-                          y: base.minY,
-                          width: base.width,
-                          height: topEdge - base.minY).contains(point)
+            return topEdgeClickFrame.contains(point)
         }
 
         /// Returns whether a drag hovering directly on the collapsed panel may
@@ -161,7 +164,11 @@ enum IslandGeometryResolver {
         ) -> Bool {
             if activationFrame.contains(point) { return true }
             guard !attachedToScreenTop else { return false }
-            return containsCompactClickPoint(point, floatingPresentation: floatingPresentation)
+            switch floatingPresentation {
+            case .capsule: return compactFrame.contains(point)
+            case .dot: return floatingDotFrame.contains(point)
+            case .hidden: return false
+            }
         }
 
         /// Returns whether moving the pointer to `point` counts as touching the
@@ -213,6 +220,9 @@ enum IslandGeometryResolver {
     static let floatingCompactSize = CGSize(width: 224, height: 38)
     static let floatingDotHitSize = CGSize(width: 44, height: 22)
     static let floatingDotDiameter: CGFloat = 10
+    /// Narrow strip along the physical top edge of the screen required when
+    /// clicking (without dragging) to expand the collapsed Island.
+    static let topEdgeClickBandHeight: CGFloat = 6
     /// Narrow strip along the physical top edge of the screen for file-drag
     /// reveal so dragging to folders or toolbars below the menu bar stays clear.
     static let dragActivationBandHeight: CGFloat = 10
