@@ -126,6 +126,44 @@ enum IslandGeometryResolver {
                           height: topEdge - minY)
         }
 
+        /// Returns whether clicking at `point` hits the collapsed Island.
+        /// Extends slightly past `screenFrame.maxY` when attached to the top
+        /// edge because `CGRect.contains` excludes pointers pinned at `maxY`.
+        func containsCompactClickPoint(
+            _ point: CGPoint,
+            floatingPresentation: IslandFloatingPresentation
+        ) -> Bool {
+            if hasPhysicalNotch {
+                return physicalNotchHoverFrame.contains(point)
+            }
+            let base: CGRect
+            switch floatingPresentation {
+            case .capsule: base = compactFrame
+            case .dot: base = floatingDotFrame
+            case .hidden: return false
+            }
+            guard attachedToScreenTop else { return base.contains(point) }
+            let topEdge = max(screenFrame.maxY, base.maxY) + 4
+            return CGRect(x: base.minX,
+                          y: base.minY,
+                          width: base.width,
+                          height: topEdge - base.minY).contains(point)
+        }
+
+        /// Returns whether a drag hovering directly on the collapsed panel may
+        /// start the drag-reveal dwell. Top-attached / notched Islands require
+        /// touching the top-edge `activationFrame` so dragging to folders or
+        /// tabs near the menu bar never pops the Island open; detached floating
+        /// Islands accept hovering their visible compact target.
+        func containsDirectDragRevealPoint(
+            _ point: CGPoint,
+            floatingPresentation: IslandFloatingPresentation
+        ) -> Bool {
+            if activationFrame.contains(point) { return true }
+            guard !attachedToScreenTop else { return false }
+            return containsCompactClickPoint(point, floatingPresentation: floatingPresentation)
+        }
+
         /// Returns whether moving the pointer to `point` counts as touching the
         /// collapsed Island so hover-reveal can expand straight into the full panel.
         func containsHoverActivationPoint(
@@ -175,6 +213,12 @@ enum IslandGeometryResolver {
     static let floatingCompactSize = CGSize(width: 224, height: 38)
     static let floatingDotHitSize = CGSize(width: 44, height: 22)
     static let floatingDotDiameter: CGFloat = 10
+    /// Narrow strip along the physical top edge of the screen for file-drag
+    /// reveal so dragging to folders or toolbars below the menu bar stays clear.
+    static let dragActivationBandHeight: CGFloat = 10
+    /// Horizontal padding added on each side of `compactFrame` for the
+    /// top-edge drag reveal strip.
+    static let dragActivationHorizontalPadding: CGFloat = 16
     static let maximumExpandedWidth: CGFloat = 580
     static let minimumExpandedWidth: CGFloat = 360
     static let expandedHorizontalInset: CGFloat = 14
@@ -347,8 +391,11 @@ enum IslandGeometryResolver {
                               y: topAnchor - expandedHeight,
                               width: expandedWidth,
                               height: expandedHeight)
-        let activationHeight: CGFloat = 110
-        let activationWidth = max(expandedWidth, 560)
+        let activationHeight = dragActivationBandHeight
+        let activationWidth = min(
+            screen.frame.width,
+            compact.width + dragActivationHorizontalPadding * 2
+        )
         let activation = CGRect(x: horizontalAnchor - activationWidth / 2,
                                 y: screen.frame.maxY - activationHeight,
                                 width: activationWidth,

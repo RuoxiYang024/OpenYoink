@@ -258,6 +258,7 @@ final class IslandGeometryResolverTests: XCTestCase {
         )
 
         XCTAssertEqual(IslandSurfaceController.defaultHoverRevealDelay, .milliseconds(300))
+        XCTAssertEqual(IslandSurfaceController.defaultDragRevealDelay, .milliseconds(300))
         XCTAssertEqual(IslandSurfaceController.defaultHoverCollapseDelay, .milliseconds(200))
     }
 
@@ -339,6 +340,62 @@ final class IslandGeometryResolverTests: XCTestCase {
         XCTAssertEqual(layout.cameraHousingFrame, .zero)
         XCTAssertEqual(layout.compactFrame.maxY, notchScreen.visibleFrame.maxY - 8)
         XCTAssertEqual(layout.expandedFrame.maxY, notchScreen.visibleFrame.maxY - 8)
+    }
+
+    func testDragActivationBandRequiresTopEdgeNearCompactIsland() {
+        let notchScreen = IslandGeometryResolver.ScreenGeometry(
+            frame: CGRect(x: 0, y: 0, width: 1470, height: 956),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1470, height: 924),
+            safeAreaTop: 32,
+            auxiliaryTopLeftArea: CGRect(x: 0, y: 924, width: 645, height: 32),
+            auxiliaryTopRightArea: CGRect(x: 825, y: 924, width: 645, height: 32)
+        )
+        let notchLayout = IslandGeometryResolver.resolve(screen: notchScreen, displayStyle: .notch)
+        XCTAssertEqual(
+            notchLayout.activationFrame.width,
+            notchLayout.compactFrame.width + IslandGeometryResolver.dragActivationHorizontalPadding * 2
+        )
+        XCTAssertEqual(
+            notchLayout.activationFrame.height,
+            IslandGeometryResolver.dragActivationBandHeight + 4
+        )
+        // Pinned top edge above the notch triggers drag reveal.
+        XCTAssertTrue(notchLayout.activationFrame.contains(CGPoint(x: 735, y: 956)))
+        XCTAssertTrue(notchLayout.containsDirectDragRevealPoint(
+            CGPoint(x: 735, y: 956), floatingPresentation: .capsule
+        ))
+        // Lower menu-bar/click-extension strip and folders just below the menu bar stay clear.
+        XCTAssertFalse(notchLayout.activationFrame.contains(CGPoint(x: 735, y: 920)))
+        XCTAssertFalse(notchLayout.containsDirectDragRevealPoint(
+            CGPoint(x: 735, y: 920), floatingPresentation: .capsule
+        ))
+        XCTAssertFalse(notchLayout.activationFrame.contains(CGPoint(x: 735, y: 880)))
+        // Far left/right of the Island along the top edge does not trigger.
+        XCTAssertFalse(notchLayout.activationFrame.contains(CGPoint(x: 500, y: 956)))
+        XCTAssertFalse(notchLayout.activationFrame.contains(CGPoint(x: 970, y: 956)))
+
+        // Detached floating style allows direct drag dwell on the visible pill.
+        let floatingLayout = IslandGeometryResolver.resolve(screen: notchScreen, displayStyle: .floating)
+        XCTAssertTrue(floatingLayout.containsDirectDragRevealPoint(
+            floatingLayout.compactFrame.center, floatingPresentation: .capsule
+        ))
+    }
+
+    func testCompactClickHitIncludesTopEdgePinnedPointer() {
+        let externalScreen = geometry(x: 0, width: 1920, height: 1080)
+        let attachedLayout = IslandGeometryResolver.resolve(screen: externalScreen, displayStyle: .notch)
+        XCTAssertTrue(attachedLayout.containsCompactClickPoint(
+            CGPoint(x: 960, y: 1080), floatingPresentation: .capsule
+        ))
+        XCTAssertTrue(attachedLayout.containsCompactClickPoint(
+            CGPoint(x: 960, y: 1080), floatingPresentation: .dot
+        ))
+        XCTAssertFalse(attachedLayout.containsCompactClickPoint(
+            CGPoint(x: 960, y: 1080), floatingPresentation: .hidden
+        ))
+        XCTAssertFalse(attachedLayout.containsCompactClickPoint(
+            CGPoint(x: 400, y: 1080), floatingPresentation: .capsule
+        ))
     }
 
     private func geometry(x: CGFloat, width: CGFloat,

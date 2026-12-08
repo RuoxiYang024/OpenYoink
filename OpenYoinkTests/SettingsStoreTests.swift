@@ -109,10 +109,11 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.islandShelfEnabled)
         XCTAssertEqual(store.preferredShelfSurface, .island)
         XCTAssertEqual(store.effectivePreferredShelfSurface, .classic)
-        XCTAssertTrue(store.islandHoverRevealEnabled)
+        XCTAssertFalse(store.islandHoverRevealEnabled)
         XCTAssertEqual(store.islandHoverRevealDelay, 0.3)
         XCTAssertEqual(store.islandHoverCollapseDelay, 0.2)
         XCTAssertTrue(store.islandDragApproachEnabled)
+        XCTAssertEqual(store.islandDragRevealDelay, 0.3)
         XCTAssertTrue(store.islandTimerEnabled)
         XCTAssertEqual(store.islandDisplayStyle, .notch)
         XCTAssertTrue(store.isIslandModuleEnabled(.folders))
@@ -256,30 +257,37 @@ final class SettingsStoreTests: XCTestCase {
         let store = SettingsStore(defaults: defaults)
         store.shelfPlacement = .island
         store.islandDisplayTarget = .display("display-uuid")
-        store.islandHoverRevealEnabled = false
+        store.islandHoverRevealEnabled = true
         store.islandHoverRevealDelay = 0.0
         store.islandHoverCollapseDelay = 0.4
         store.islandDragApproachEnabled = false
+        store.islandDragRevealDelay = 0.5
         store.islandTimerEnabled = false
 
         let reloaded = SettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.shelfPresentationMode, .island)
         XCTAssertEqual(reloaded.islandDisplayTarget, .display("display-uuid"))
-        XCTAssertFalse(reloaded.islandHoverRevealEnabled)
+        XCTAssertTrue(reloaded.islandHoverRevealEnabled)
         XCTAssertEqual(reloaded.islandHoverRevealDelay, 0.0)
         XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.4)
         XCTAssertFalse(reloaded.islandDragApproachEnabled)
+        XCTAssertEqual(reloaded.islandDragRevealDelay, 0.5)
         XCTAssertFalse(reloaded.islandTimerEnabled)
 
         reloaded.islandHoverRevealDelay = 99
         XCTAssertEqual(reloaded.islandHoverRevealDelay, 1.0)
         reloaded.islandHoverRevealDelay = -1
         XCTAssertEqual(reloaded.islandHoverRevealDelay, 0.0)
+        reloaded.islandDragRevealDelay = 99
+        XCTAssertEqual(reloaded.islandDragRevealDelay, 1.0)
+        reloaded.islandDragRevealDelay = -1
+        XCTAssertEqual(reloaded.islandDragRevealDelay, 0.0)
         reloaded.islandHoverCollapseDelay = -0.5
         XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.0)
         reloaded.islandHoverCollapseDelay = 10
         XCTAssertEqual(reloaded.islandHoverCollapseDelay, 0.5)
         XCTAssertEqual(SettingsStore.normalizedIslandHoverRevealDelay(.nan), 0.3)
+        XCTAssertEqual(SettingsStore.normalizedIslandDragRevealDelay(.nan), 0.3)
         XCTAssertEqual(SettingsStore.normalizedIslandHoverCollapseDelay(.infinity), 0.2)
     }
 

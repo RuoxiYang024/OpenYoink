@@ -417,12 +417,31 @@ private struct TriggerSettingsTab: View {
                 .disabled(!settings.islandEnabled)
                 .accessibilityIdentifier("settings.islandHoverCollapseDelay")
 
-                Toggle("Expand Island when dragging files near the top", isOn: $settings.islandDragApproachEnabled)
+                Toggle("Expand Island when dragging files to top edge", isOn: $settings.islandDragApproachEnabled)
                     .disabled(
                         !IslandDragRevealPolicy.canRevealOnDirectPanelDrag(settings.islandDragRevealInput)
                     )
                     .accessibilityIdentifier("settings.islandDragApproach")
-                Text("Dragging files near the top expands immediately. Moving the cursor back inside within the collapse delay keeps the Island open. Clicking Island always works.")
+
+                Picker("Drag expand delay", selection: $settings.islandDragRevealDelay) {
+                    ForEach(
+                        delayOptions(
+                            base: SettingsStore.islandHoverRevealDelayOptions,
+                            current: settings.islandDragRevealDelay
+                        ),
+                        id: \.self
+                    ) { seconds in
+                        Text(delayOptionLabel(seconds, zeroLabel: String(localized: "Instant (0 s)")))
+                            .tag(seconds)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(
+                    !IslandDragRevealPolicy.canRevealOnDirectPanelDrag(settings.islandDragRevealInput)
+                )
+                .accessibilityIdentifier("settings.islandDragRevealDelay")
+
+                Text("Click the Island to expand. While dragging files, hold at the top screen edge above the Island for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Global Hot Key") {

@@ -269,6 +269,7 @@ final class SettingsStore {
 
     nonisolated static let islandHoverRevealDelayRange: ClosedRange<Double> = 0...1.0
     nonisolated static let defaultIslandHoverRevealDelay: Double = 0.3
+    nonisolated static let defaultIslandDragRevealDelay: Double = 0.3
     nonisolated static let islandHoverRevealDelayOptions: [Double] = [0.0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0]
 
     nonisolated static let islandHoverCollapseDelayRange: ClosedRange<Double> = 0...0.5
@@ -322,14 +323,31 @@ final class SettingsStore {
         )
     }
 
-    /// Expands the Island when a drag approaches the top-center target and an
-    /// Island drop target (Shelf or Quick Access) is enabled. Off by default so
-    /// browser tab rearrangement near the menu bar remains unobstructed; the
-    /// side shelf keeps its independent edge-drag behavior.
+    nonisolated static func normalizedIslandDragRevealDelay(_ delay: Double) -> Double {
+        guard delay.isFinite else { return defaultIslandDragRevealDelay }
+        return min(
+            islandHoverRevealDelayRange.upperBound,
+            max(islandHoverRevealDelayRange.lowerBound, (delay * 10).rounded() / 10)
+        )
+    }
+
+    /// Expands the Island when a drag hits the narrow top-edge band above the
+    /// Island and dwells for `islandDragRevealDelay`, keeping nearby folders
+    /// and toolbars below the menu bar unobstructed.
     var islandDragApproachEnabled: Bool {
         didSet {
             save(islandDragApproachEnabled,
                          forKey: SettingsKeys.islandDragApproachEnabled)
+        }
+    }
+
+    /// Dwell time (seconds) a dragged file must remain on the top-edge band
+    /// (or floating Island compact surface) before the Island expands.
+    var islandDragRevealDelay: Double {
+        didSet {
+            let normalized = Self.normalizedIslandDragRevealDelay(islandDragRevealDelay)
+            if normalized != islandDragRevealDelay { islandDragRevealDelay = normalized }
+            save(normalized, forKey: SettingsKeys.islandDragRevealDelay)
         }
     }
 
@@ -615,6 +633,9 @@ final class SettingsStore {
         )
         islandDragApproachEnabled = defaults.bool(
             forKey: SettingsKeys.islandDragApproachEnabled
+        )
+        islandDragRevealDelay = Self.normalizedIslandDragRevealDelay(
+            defaults.double(forKey: SettingsKeys.islandDragRevealDelay)
         )
         let resolvedIslandTimerEnabled = defaults.bool(forKey: SettingsKeys.islandTimerEnabled)
         let rawDisplayStyle = defaults.string(forKey: SettingsKeys.islandDisplayStyle)
