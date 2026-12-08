@@ -230,12 +230,69 @@ enum IslandGeometryResolver {
     /// Main Quick Access / Shelf workspace height (fits 4 rows of Quick Access
     /// tiles and 2 full rows of Shelf cards comfortably).
     static let workspaceZoneHeight: CGFloat = 296
+    static let compactFolderCardPadding: CGFloat = 14
+    static let compactFolderHeaderHeight: CGFloat = 24
+    static let compactFolderSectionSpacing: CGFloat = 12
+    static let compactFolderTileHeight: CGFloat = 48
+    static let compactFolderRowSpacing: CGFloat = 8
+    /// `LazyVGrid` uses 1 pt vertical padding (2 pt total) plus 2 pt breathing
+    /// room so `ScrollView` never overflows when all rows fit.
+    static let compactFolderGridVerticalSlack: CGFloat = 4
+    static let compactFolderEmptyBodyHeight: CGFloat = 80
+    static let compactFolderNoticeHeight: CGFloat = 38
+    static let compactFolderCopyStatusHeight: CGFloat = 20
     /// Full-width horizontal Focus strip rendered below the workspace.
     static let timerStripHeight: CGFloat = 120
     static let maximumExpandedHeightFraction: CGFloat = 0.86
 
-    static func workspaceZoneHeight(hasFolders: Bool, hasShelf: Bool) -> CGFloat {
-        (hasFolders || hasShelf) ? workspaceZoneHeight : 0
+    static func folderGridColumnCount(usesWideGrid: Bool) -> Int {
+        usesWideGrid ? 3 : 2
+    }
+
+    /// Compact Quick Access card height fitted to its actual row count (capped
+    /// at `workspaceZoneHeight`, beyond which the grid scrolls), reserving room
+    /// for transient notice or copy-progress banners when shown.
+    static func adaptiveFoldersCardHeight(
+        itemCount: Int,
+        usesWideGrid: Bool,
+        hasNotice: Bool = false,
+        hasCopyStatus: Bool = false
+    ) -> CGFloat {
+        let baseChrome = compactFolderCardPadding * 2
+            + compactFolderHeaderHeight
+            + compactFolderSectionSpacing
+        let noticeExtra = hasNotice ? (compactFolderSectionSpacing + compactFolderNoticeHeight) : 0
+        let copyExtra = hasCopyStatus ? (compactFolderSectionSpacing + compactFolderCopyStatusHeight) : 0
+        let clampedCount = max(0, itemCount)
+        let bodyHeight: CGFloat
+        if clampedCount == 0 {
+            bodyHeight = compactFolderEmptyBodyHeight
+        } else {
+            let columns = folderGridColumnCount(usesWideGrid: usesWideGrid)
+            let rows = (clampedCount + columns - 1) / columns
+            bodyHeight = CGFloat(rows) * compactFolderTileHeight
+                + CGFloat(max(0, rows - 1)) * compactFolderRowSpacing
+                + compactFolderGridVerticalSlack
+        }
+        return min(workspaceZoneHeight, baseChrome + noticeExtra + copyExtra + bodyHeight)
+    }
+
+    static func workspaceZoneHeight(
+        hasFolders: Bool,
+        hasShelf: Bool,
+        favoriteFolderCount: Int? = nil,
+        hasFavoriteNotice: Bool = false,
+        hasFavoriteCopyStatus: Bool = false
+    ) -> CGFloat {
+        if hasShelf { return workspaceZoneHeight }
+        guard hasFolders else { return 0 }
+        guard let favoriteFolderCount else { return workspaceZoneHeight }
+        return adaptiveFoldersCardHeight(
+            itemCount: favoriteFolderCount,
+            usesWideGrid: foldersUseWideGrid(hasShelf: false),
+            hasNotice: hasFavoriteNotice,
+            hasCopyStatus: hasFavoriteCopyStatus
+        )
     }
 
     static func timerZoneHeight(hasTimer: Bool) -> CGFloat {
@@ -266,7 +323,10 @@ enum IslandGeometryResolver {
         isSystemDetailsExpanded: Bool,
         hasFolders: Bool,
         hasShelf: Bool,
-        hasTimer: Bool
+        hasTimer: Bool,
+        favoriteFolderCount: Int? = nil,
+        hasFavoriteNotice: Bool = false,
+        hasFavoriteCopyStatus: Bool = false
     ) -> CGFloat {
         var sections: [CGFloat] = []
         if hasSystem {
@@ -276,7 +336,13 @@ enum IslandGeometryResolver {
             }
             sections.append(systemHeight)
         }
-        let workspaceHeight = workspaceZoneHeight(hasFolders: hasFolders, hasShelf: hasShelf)
+        let workspaceHeight = workspaceZoneHeight(
+            hasFolders: hasFolders,
+            hasShelf: hasShelf,
+            favoriteFolderCount: favoriteFolderCount,
+            hasFavoriteNotice: hasFavoriteNotice,
+            hasFavoriteCopyStatus: hasFavoriteCopyStatus
+        )
         if workspaceHeight > 0 {
             sections.append(workspaceHeight)
         }

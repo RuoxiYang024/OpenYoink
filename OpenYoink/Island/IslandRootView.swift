@@ -111,6 +111,15 @@ struct IslandRootView: View {
         }
         .onChange(of: coordinator.selectedModule) { samplingContextChanged() }
         .onChange(of: coordinator.surfaceState) { samplingContextChanged() }
+        .onChange(of: favoriteFoldersStore.items.count) {
+            if coordinator.surfaceState.isExpanded { coordinator.onStateDidChange?() }
+        }
+        .onChange(of: favoriteFoldersStore.noticeMessage != nil) {
+            if coordinator.surfaceState.isExpanded { coordinator.onStateDidChange?() }
+        }
+        .onChange(of: folderCopy.isCopying || folderCopy.message != nil) {
+            if coordinator.surfaceState.isExpanded { coordinator.onStateDidChange?() }
+        }
     }
 
     private func renderSurface(_ state: IslandSurfaceState) {

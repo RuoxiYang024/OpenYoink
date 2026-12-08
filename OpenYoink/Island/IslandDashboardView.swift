@@ -6,6 +6,8 @@ import SwiftUI
 struct IslandDashboardView: View {
     @Environment(IslandActivityCoordinator.self) private var coordinator
     @Environment(IslandModuleRegistry.self) private var registry
+    @Environment(FavoriteFoldersStore.self) private var favoriteFoldersStore
+    @Environment(FavoriteFolderDropCoordinator.self) private var folderCopy
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var hasSystem: Bool { registry.isEnabled(.system) }
@@ -13,7 +15,13 @@ struct IslandDashboardView: View {
     private var hasShelf: Bool { registry.isEnabled(.shelf) }
     private var hasTimer: Bool { registry.isEnabled(.timer) }
     private var workspaceHeight: CGFloat {
-        IslandGeometryResolver.workspaceZoneHeight(hasFolders: hasFolders, hasShelf: hasShelf)
+        IslandGeometryResolver.workspaceZoneHeight(
+            hasFolders: hasFolders,
+            hasShelf: hasShelf,
+            favoriteFolderCount: favoriteFoldersStore.items.count,
+            hasFavoriteNotice: favoriteFoldersStore.noticeMessage != nil,
+            hasFavoriteCopyStatus: folderCopy.isCopying || folderCopy.message != nil
+        )
     }
     private var hasWorkspace: Bool { workspaceHeight > 0 }
     private var timerHeight: CGFloat {
@@ -50,6 +58,7 @@ struct IslandDashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: coordinator.isSystemDetailsExpanded)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: workspaceHeight)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasFolders)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasShelf)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: hasTimer)

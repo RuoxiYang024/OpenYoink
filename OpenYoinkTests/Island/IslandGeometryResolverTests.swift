@@ -398,6 +398,84 @@ final class IslandGeometryResolverTests: XCTestCase {
         ))
     }
 
+    func testSoloQuickAccessHeightAdaptsToRowsAndBannersUpToCap() {
+        // Empty state keeps a compact drop target instead of the full 4-row height.
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 0
+            ),
+            144
+        )
+        // Wide grid (3 columns): 1..3 items fit in 1 row, 4..6 in 2, 7..9 in 3, 10..12 in 4.
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 1
+            ),
+            116
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 3
+            ),
+            116
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 4
+            ),
+            172
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 7
+            ),
+            228
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 12
+            ),
+            284
+        )
+        // 5+ rows cap at workspaceZoneHeight so the grid scrolls instead of growing unboundedly.
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 13
+            ),
+            IslandGeometryResolver.workspaceZoneHeight
+        )
+        // Transient notice / copy banners expand the card so the visible row is not clipped.
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 3, hasFavoriteNotice: true
+            ),
+            166
+        )
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: false, favoriteFolderCount: 3, hasFavoriteCopyStatus: true
+            ),
+            148
+        )
+        // Side-by-side mode keeps full workspaceZoneHeight to stay aligned with Shelf.
+        XCTAssertEqual(
+            IslandGeometryResolver.workspaceZoneHeight(
+                hasFolders: true, hasShelf: true, favoriteFolderCount: 3
+            ),
+            IslandGeometryResolver.workspaceZoneHeight
+        )
+        // Dashboard content height propagates the adaptive Quick Access height.
+        let oneRowContent = IslandGeometryResolver.preferredDashboardContentHeight(
+            hasSystem: true, isSystemDetailsExpanded: false,
+            hasFolders: true, hasShelf: false, hasTimer: true,
+            favoriteFolderCount: 3
+        )
+        XCTAssertEqual(
+            oneRowContent,
+            IslandGeometryResolver.systemBarHeight + 12 + 116 + 12 + IslandGeometryResolver.timerStripHeight
+        )
+    }
+
     private func geometry(x: CGFloat, width: CGFloat,
                           height: CGFloat) -> IslandGeometryResolver.ScreenGeometry {
         .init(frame: CGRect(x: x, y: 0, width: width, height: height),

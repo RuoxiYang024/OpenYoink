@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 struct FavoriteFoldersModuleView: View {
     static func columnCount(usesWideGrid: Bool) -> Int {
-        usesWideGrid ? 3 : 2
+        IslandGeometryResolver.folderGridColumnCount(usesWideGrid: usesWideGrid)
     }
 
     var isCompact = false
@@ -106,6 +106,7 @@ struct FavoriteFoldersModuleView: View {
                     .padding(.vertical, 1)
                 }
                 .scrollIndicators(.automatic)
+                .scrollBounceBehavior(.basedOnSize)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { copyCoordinator.viewport = $0 }
                 .onDisappear { copyCoordinator.viewport = .zero }
             }

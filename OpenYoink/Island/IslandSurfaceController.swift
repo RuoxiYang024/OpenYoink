@@ -378,7 +378,11 @@ final class IslandSurfaceController: NSObject {
             isSystemDetailsExpanded: islandActivityCoordinator.isSystemDetailsExpanded,
             hasFolders: islandModuleRegistry.isEnabled(.folders),
             hasShelf: islandModuleRegistry.isEnabled(.shelf),
-            hasTimer: islandModuleRegistry.isEnabled(.timer)
+            hasTimer: islandModuleRegistry.isEnabled(.timer),
+            favoriteFolderCount: modules.favoriteFoldersStore.items.count,
+            hasFavoriteNotice: modules.favoriteFoldersStore.noticeMessage != nil,
+            hasFavoriteCopyStatus: modules.favoriteFolderDropCoordinator.isCopying
+                || modules.favoriteFolderDropCoordinator.message != nil
         )
         return topInset + bottomInset + contentHeight
     }
