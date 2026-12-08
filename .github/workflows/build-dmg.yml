@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - custom/slim-deck
+      - my-custom
   workflow_dispatch:
 
 jobs:
