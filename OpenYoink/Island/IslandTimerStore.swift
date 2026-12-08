@@ -27,7 +27,7 @@ final class IslandTimerStore: IslandModule {
         var defaultMinutes: Int {
             switch self {
             case .focus: 25
-            case .rest: 10
+            case .rest: 5
             }
         }
 

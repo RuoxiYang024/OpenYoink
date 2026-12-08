@@ -94,7 +94,7 @@ final class IslandTimerStoreTests: XCTestCase {
 
         let restored = IslandTimerStore(defaults: defaults)
         XCTAssertEqual(restored.mode, .rest)
-        XCTAssertEqual(restored.mode.defaultMinutes, 10)
+        XCTAssertEqual(restored.mode.defaultMinutes, 5)
         XCTAssertEqual(restored.goal, "Read the architecture notes")
     }
 
@@ -122,7 +122,7 @@ final class IslandTimerStoreTests: XCTestCase {
 
         let first = IslandTimerStore(defaults: defaults)
         XCTAssertEqual(first.configuredMinutes(for: .focus), 25)
-        XCTAssertEqual(first.configuredMinutes(for: .rest), 10)
+        XCTAssertEqual(first.configuredMinutes(for: .rest), 5)
 
         first.setConfiguredMinutes(42, for: .focus)
         first.setConfiguredMinutes(7, for: .rest)
@@ -149,7 +149,7 @@ final class IslandTimerStoreTests: XCTestCase {
         XCTAssertEqual(restored.mode, .rest)
         XCTAssertEqual(restored.goal, "draft")
         XCTAssertEqual(restored.configuredMinutes(for: .focus), 25)
-        XCTAssertEqual(restored.configuredMinutes(for: .rest), 10)
+        XCTAssertEqual(restored.configuredMinutes(for: .rest), 5)
     }
 
     func testRunningTimerKeepsItsSelectedMode() throws {
