@@ -211,7 +211,8 @@ struct IslandCompactSystemBar: View {
                             label: nil,
                             value: SystemStatusFormatting.exitIPCompact(exitIPService.state),
                             severity: .normal,
-                            monospaced: false
+                            monospaced: false,
+                            valueFontSize: 11
                         )
                         .help(Text(SystemStatusFormatting.exitIPDetail(exitIPService.state) ?? ""))
                     } else {
@@ -304,7 +305,8 @@ struct IslandCompactSystemBar: View {
         label: LocalizedStringKey?,
         value: String,
         severity: SystemMetricSeverity,
-        monospaced: Bool = true
+        monospaced: Bool = true,
+        valueFontSize: CGFloat = 11.5
     ) -> some View {
         let tint = severity.indicatorColor
         return HStack(spacing: 4) {
@@ -318,7 +320,7 @@ struct IslandCompactSystemBar: View {
                     .lineLimit(1)
             }
             Text(value)
-                .font(.system(size: 11.5, weight: .semibold, design: monospaced ? .rounded : .default))
+                .font(.system(size: valueFontSize, weight: .semibold, design: monospaced ? .rounded : .default))
                 .monospacedDigit()
                 .foregroundStyle(tint ?? Color.white.opacity(0.92))
                 .lineLimit(1)
