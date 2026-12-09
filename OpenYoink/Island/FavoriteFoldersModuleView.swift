@@ -151,7 +151,8 @@ struct FavoriteFoldersModuleView: View {
             copyCoordinator.resetTarget()
         }
         .overlay {
-            if !isCompact && (copyCoordinator.target == .addFavorite || dropTargetState.isTargeted) {
+            if !isCompact && (copyCoordinator.target == .addFavorite
+                              || (copyCoordinator.target == nil && dropTargetState.isTargeted)) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.accentColor, lineWidth: 2)
                     .background {
@@ -421,6 +422,7 @@ private struct FavoriteFolderTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shelfHideAction) private var shelfHideAction
     @Environment(\.panelFocusAction) private var panelFocusAction
+    @Environment(\.dragOutController) private var dragOutController
     @Environment(\.quickLookCoordinator) private var quickLookCoordinator
 
     @State private var isHovering = false
@@ -465,24 +467,36 @@ private struct FavoriteFolderTile: View {
         .background(tileBackground)
         .overlay(tileBorder)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .onTapGesture(count: 2) {
-            onInteract?()
-            store.select(item.id)
-            if store.open(item.id) {
-                shelfHideAction?()
+        .overlay {
+            if !isUnavailable, let dragOutController {
+                CardDragSourceBridge(
+                    itemID: item.id,
+                    onClick: { _ in
+                        onInteract?()
+                        panelFocusAction?()
+                        store.select(item.id)
+                    },
+                    onDoubleClick: {
+                        onInteract?()
+                        store.select(item.id)
+                        if store.open(item.id) {
+                            shelfHideAction?()
+                        }
+                    },
+                    onDragBegin: { sourceView, event in
+                        onInteract?()
+                        panelFocusAction?()
+                        store.select(item.id)
+                        guard let shelfItem = store.dragShelfItem(for: item.id) else { return }
+                        dragOutController.beginFavoriteDrag(
+                            item: shelfItem,
+                            favoriteID: item.id,
+                            from: sourceView,
+                            event: event
+                        )
+                    }
+                )
             }
-        }
-        .simultaneousGesture(TapGesture(count: 1).onEnded {
-            onInteract?()
-            panelFocusAction?()
-            store.select(item.id)
-        })
-        .draggable(item.id.uuidString)
-        .dropDestination(for: String.self) { values, _ in
-            guard let sourceRawValue = values.first,
-                  let sourceID = UUID(uuidString: sourceRawValue) else { return false }
-            store.move(sourceID, before: item.id)
-            return true
         }
         .overlay(alignment: .topTrailing) { removeButton }
         .onHover { hovering in
@@ -494,6 +508,20 @@ private struct FavoriteFolderTile: View {
             if !hovering { isRemoveHovering = false }
         }
         .contextMenu { contextMenu }
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            guard isUnavailable || dragOutController == nil else { return }
+            onInteract?()
+            store.select(item.id)
+            if store.open(item.id) {
+                shelfHideAction?()
+            }
+        })
+        .simultaneousGesture(TapGesture(count: 1).onEnded {
+            guard isUnavailable || dragOutController == nil else { return }
+            onInteract?()
+            panelFocusAction?()
+            store.select(item.id)
+        })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(item.displayName))
         .accessibilityValue(Text(isUnavailable ? "Unavailable" : item.parentDisplayName))
@@ -545,9 +573,13 @@ private struct FavoriteFolderTile: View {
         .accessibilityIdentifier("favorites.item.\(item.id.uuidString).remove")
     }
 
+    private var isDropHighlighted: Bool {
+        copyCoordinator.target == .folder(item.id) || copyCoordinator.target == .reorder(item.id)
+    }
+
     private var tileBackground: some View {
         RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(isSelected || copyCoordinator.target == .folder(item.id)
+            .fill(isSelected || isDropHighlighted
                   ? IslandVisualStyle.selectedFill
                   : Color.white.opacity(isHovering ? 0.075 : 0.045))
     }
@@ -556,7 +588,7 @@ private struct FavoriteFolderTile: View {
         RoundedRectangle(cornerRadius: 7, style: .continuous)
             .strokeBorder(
                 isUnavailable ? Color.orange.opacity(0.42)
-                    : isSelected || copyCoordinator.target == .folder(item.id) ? Color.accentColor.opacity(0.62)
+                    : isSelected || isDropHighlighted ? Color.accentColor.opacity(0.62)
                     : IslandVisualStyle.hairline,
                 lineWidth: 1
             )

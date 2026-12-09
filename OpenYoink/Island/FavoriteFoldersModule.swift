@@ -370,6 +370,20 @@ final class FavoriteFoldersStore {
         persist()
     }
 
+    /// Moves `sourceID` to occupy `destinationID`'s slot, shifting intervening
+    /// items left or right so tile-onto-tile reordering works in both directions
+    /// (including two-item lists and dropping onto the last tile).
+    func move(_ sourceID: UUID, to destinationID: UUID) {
+        guard sourceID != destinationID,
+              let source = items.firstIndex(where: { $0.id == sourceID }),
+              let destination = items.firstIndex(where: { $0.id == destinationID }) else {
+            return
+        }
+        let item = items.remove(at: source)
+        items.insert(item, at: destination)
+        persist()
+    }
+
     func select(_ id: UUID) {
         guard items.contains(where: { $0.id == id }) else { return }
         selectedID = id
@@ -447,6 +461,28 @@ final class FavoriteFoldersStore {
             }
         }
         return true
+    }
+
+    /// Resolves a pinned favorite into a file-backed `ShelfItem` for AppKit
+    /// drag-out. Uses `.folder`/`.file` so `DragPayloadBuilder` exports a
+    /// native `NSURL` (preserving sandbox read-extension grants for sandboxed
+    /// targets such as WeChat). Marks unreachable items unavailable and returns
+    /// `nil`.
+    func dragShelfItem(for id: UUID) -> ShelfItem? {
+        guard let url = resolveURL(for: id, refreshStaleBookmark: true),
+              let current = item(withID: id) else {
+            return nil
+        }
+        noticeMessage = nil
+        return ShelfItem(
+            id: current.id,
+            kind: current.isDirectory ? .folder : .file,
+            path: url.path,
+            bookmark: current.bookmark,
+            displayName: current.displayName,
+            addedAt: current.addedAt,
+            isCut: false
+        )
     }
 
     /// Resolves the requested favorite for Quick Look (marking it unavailable

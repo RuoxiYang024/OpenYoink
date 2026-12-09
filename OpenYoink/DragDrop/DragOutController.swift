@@ -161,6 +161,45 @@ final class DragOutController {
         sourceView.beginDraggingSession(with: draggingItems, event: event, source: source)
     }
 
+    /// Starts an AppKit dragging session for a pinned Quick Access item so it
+    /// can be dropped into external apps (including sandboxed receivers like
+    /// WeChat) with a security-scoped `BookmarkAccessLease` and post-drop grace
+    /// window. Pinned items always remain in Quick Access and do not create
+    /// Shelf export activity tasks.
+    func beginFavoriteDrag(item: ShelfItem,
+                           favoriteID: UUID,
+                           from sourceView: NSView,
+                           event: NSEvent) {
+        let contents = DragOutContents(items: [item], topLevelIDs: [])
+        let dragAnchorOffset = Self.dragAnchorOffset(from: sourceView, event: event)
+        let fileAccess = DragPayloadBuilder.makeFileAccessLease(
+            for: contents.items,
+            bookmarkService: bookmarkService
+        )
+        let draggingItems = DragPayloadBuilder.makeDraggingItems(
+            for: contents.items,
+            frame: sourceView.bounds,
+            bookmarkService: bookmarkService,
+            cardPreviewImage: Self.makeCardPreview(for: item,
+                                                   appearance: settings.appearance)
+        )
+        guard !draggingItems.isEmpty else { return }
+        let source = DragSessionController(contents: contents,
+                                           store: store,
+                                           settings: settings,
+                                           recents: recents,
+                                           delivery: deliveryCoordinator,
+                                           policyExcludedItemIDs: [item.id],
+                                           keepOnShelfWhenDropped: true,
+                                           originatingFavoriteFolderID: favoriteID,
+                                           onSuccessfulDrop: onSuccessfulDrop,
+                                           dragAnchorOffset: dragAnchorOffset,
+                                           fileAccess: fileAccess,
+                                           onSourceDragEnded: onSourceDragEnded)
+        deliveryCoordinator.noteDragSessionStarted()
+        sourceView.beginDraggingSession(with: draggingItems, event: event, source: source)
+    }
+
     /// Draws the drag preview at the same size the item occupies in the shelf:
     /// the card's thumbnail area is a fixed 52pt-high box with aspect-fit, so a
     /// portrait image stays narrow and a document keeps its square icon.

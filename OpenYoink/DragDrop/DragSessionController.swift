@@ -23,6 +23,10 @@ final class DragSessionController: NSObject, NSDraggingSource {
     /// Exercise items: onboarding cleans them up once a real target confirms;
     /// the removal policy and Recent Items never see them.
     private let policyExcludedItemIDs: Set<UUID>
+    /// Non-nil when the drag originated from a pinned Quick Access tile so the
+    /// Island drop coordinator treats intra-module drops as tile reordering
+    /// instead of copying a favorite into itself or a sibling folder.
+    let originatingFavoriteFolderID: UUID?
     /// Holding ⌘ while initiating or finishing a drag-out keeps the item on the
     /// shelf even when `dragOutRemovalPolicy` is `.remove` or `.ask`.
     private let keepOnShelfWhenDropped: Bool
@@ -39,6 +43,7 @@ final class DragSessionController: NSObject, NSDraggingSource {
          delivery: DeliveryCoordinator? = nil,
          policyExcludedItemIDs: Set<UUID> = [],
          keepOnShelfWhenDropped: Bool = false,
+         originatingFavoriteFolderID: UUID? = nil,
          onSuccessfulDrop: (@MainActor () -> Void)? = nil,
          dragAnchorOffset: CGSize = .zero,
          fileAccess: BookmarkAccessLease? = nil,
@@ -51,6 +56,7 @@ final class DragSessionController: NSObject, NSDraggingSource {
         self.delivery = delivery
         self.policyExcludedItemIDs = policyExcludedItemIDs
         self.keepOnShelfWhenDropped = keepOnShelfWhenDropped
+        self.originatingFavoriteFolderID = originatingFavoriteFolderID
         self.onSuccessfulDrop = onSuccessfulDrop
         self.onSourceDragEnded = onSourceDragEnded
         self.anchorOffset = dragAnchorOffset

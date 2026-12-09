@@ -336,6 +336,221 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         XCTAssertFalse(store.canUndoRemoval)
     }
 
+    func testDragShelfItemExportsNativeNSURLAndMarksMissingUnavailable() throws {
+        let folder = try makeTemporaryDirectory()
+        let imageFile = folder.appendingPathComponent("photo.png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: imageFile)
+        let missingFile = folder.appendingPathComponent("gone.txt")
+        try Data("gone".utf8).write(to: missingFile)
+
+        let bookmarks = BookmarkService()
+        let store = FavoriteFoldersStore(
+            bookmarkService: bookmarks,
+            opener: FavoriteFolderOpenerSpy()
+        )
+        store.start()
+        _ = store.addFolders([folder, imageFile, missingFile])
+        let folderID = store.items[0].id
+        let imageID = store.items[1].id
+        let missingID = store.items[2].id
+        store.rename(imageID, to: "Pinned Photo")
+
+        let folderDrag = try XCTUnwrap(store.dragShelfItem(for: folderID))
+        XCTAssertEqual(folderDrag.id, folderID)
+        XCTAssertEqual(folderDrag.kind, .folder)
+        XCTAssertEqual(
+            URL(fileURLWithPath: try XCTUnwrap(folderDrag.path)).resolvingSymlinksInPath().path,
+            folder.resolvingSymlinksInPath().path
+        )
+        XCTAssertNotNil(folderDrag.bookmark)
+        XCTAssertFalse(folderDrag.isCut)
+        let folderWriter = DragPayloadBuilder.makePasteboardWriter(for: folderDrag, bookmarkService: bookmarks)
+        XCTAssertTrue(folderWriter is NSURL)
+        XCTAssertEqual(
+            (folderWriter as? NSURL)?.path.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path },
+            folder.resolvingSymlinksInPath().path
+        )
+
+        // Even image files use `.file` so AppKit writes a native NSURL with sandbox read extensions.
+        let imageDrag = try XCTUnwrap(store.dragShelfItem(for: imageID))
+        XCTAssertEqual(imageDrag.id, imageID)
+        XCTAssertEqual(imageDrag.kind, .file)
+        XCTAssertEqual(imageDrag.displayName, "Pinned Photo")
+        XCTAssertEqual(
+            URL(fileURLWithPath: try XCTUnwrap(imageDrag.path)).resolvingSymlinksInPath().path,
+            imageFile.resolvingSymlinksInPath().path
+        )
+        XCTAssertNotNil(imageDrag.bookmark)
+        XCTAssertFalse(imageDrag.isCut)
+        let imageWriter = DragPayloadBuilder.makePasteboardWriter(for: imageDrag, bookmarkService: bookmarks)
+        XCTAssertTrue(imageWriter is NSURL)
+        XCTAssertEqual(
+            (imageWriter as? NSURL)?.path.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path },
+            imageFile.resolvingSymlinksInPath().path
+        )
+
+        try FileManager.default.removeItem(at: missingFile)
+        XCTAssertNil(store.dragShelfItem(for: missingID))
+        XCTAssertTrue(store.isUnavailable(missingID))
+        XCTAssertTrue(store.noticeIsError)
+    }
+
+    func testMoveToDestinationReordersInBothDirections() throws {
+        let first = try makeTemporaryDirectory()
+        let second = try makeTemporaryDirectory()
+        let third = try makeTemporaryDirectory()
+        let store = makeStore()
+        store.start()
+        _ = store.addFolders([first, second])
+        let a = store.items[0].id
+        let b = store.items[1].id
+
+        store.move(a, to: b)
+        XCTAssertEqual(store.items.map(\.id), [b, a])
+        store.move(a, to: b)
+        XCTAssertEqual(store.items.map(\.id), [a, b])
+
+        _ = store.addFolders([third])
+        let c = store.items[2].id
+        store.move(a, to: c)
+        XCTAssertEqual(store.items.map(\.id), [b, c, a])
+        store.move(a, to: b)
+        XCTAssertEqual(store.items.map(\.id), [a, b, c])
+    }
+
+    func testDropCoordinatorReordersFavoriteDragWithoutCopyingOrSelfDropping() throws {
+        let folder = try makeTemporaryDirectory()
+        let file = folder.appendingPathComponent("slides.pptx")
+        try Data("slides".utf8).write(to: file)
+
+        let bookmarks = BookmarkService()
+        let store = FavoriteFoldersStore(
+            bookmarkService: bookmarks,
+            opener: FavoriteFolderOpenerSpy()
+        )
+        store.start()
+        _ = store.addFolders([file, folder])
+        let fileID = store.items[0].id
+        let folderID = store.items[1].id
+        let dragItem = try XCTUnwrap(store.dragShelfItem(for: fileID))
+
+        let coordinator = FavoriteFolderDropCoordinator(folders: store, bookmarks: bookmarks)
+        let cardFrame = CGRect(x: 0, y: 0, width: 320, height: 120)
+        let viewport = CGRect(x: 12, y: 40, width: 296, height: 68)
+        let fileTile = CGRect(x: 12, y: 44, width: 140, height: 48)
+        let folderTile = CGRect(x: 160, y: 44, width: 140, height: 48)
+        coordinator.addFrame = cardFrame
+        coordinator.viewport = viewport
+        coordinator.tileFrames = [fileID: fileTile, folderID: folderTile]
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.writeObjects([file as NSURL])
+
+        // Hovering itself is rejected.
+        let overSelf = DragContainerDropContext(
+            pasteboard: pasteboard,
+            location: CGPoint(x: 60, y: 68),
+            isInternal: true,
+            internalItems: [dragItem],
+            originatingFavoriteFolderID: fileID
+        )
+        XCTAssertFalse(coordinator.update(overSelf))
+        XCTAssertNil(coordinator.target)
+
+        // Hovering empty space inside Quick Access is rejected (already pinned).
+        let overBackground = DragContainerDropContext(
+            pasteboard: pasteboard,
+            location: CGPoint(x: 60, y: 16),
+            isInternal: true,
+            internalItems: [dragItem],
+            originatingFavoriteFolderID: fileID
+        )
+        XCTAssertFalse(coordinator.update(overBackground))
+        XCTAssertNil(coordinator.target)
+
+        // Dropping onto a sibling folder tile reorders instead of copying into the folder.
+        let overSiblingFolder = DragContainerDropContext(
+            pasteboard: pasteboard,
+            location: CGPoint(x: 200, y: 68),
+            isInternal: true,
+            internalItems: [dragItem],
+            originatingFavoriteFolderID: fileID
+        )
+        XCTAssertTrue(coordinator.update(overSiblingFolder))
+        XCTAssertEqual(coordinator.target, .reorder(folderID))
+        XCTAssertTrue(coordinator.perform(overSiblingFolder))
+        XCTAssertFalse(coordinator.isCopying)
+        XCTAssertNil(coordinator.target)
+        XCTAssertEqual(store.items.map(\.id), [folderID, fileID])
+    }
+
+    func testFavoriteDragSessionKeepsShelfAndSkipsAutoHideOnInternalReorder() throws {
+        let suite = "OpenYoinkFavoriteDrag-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = try makeTemporaryDirectory()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = SettingsStore(defaults: defaults)
+        settings.dragOutRemovalPolicy = .remove
+        let shelfItem = ShelfItem(kind: .file, path: "/tmp/shelf.txt", displayName: "shelf.txt")
+        let shelfStore = ShelfStore(items: [shelfItem])
+        let recents = RecentItemsService(directoryURL: directory)
+        let transferStore = TransferStore()
+        let delivery = DeliveryCoordinator(
+            store: shelfStore,
+            recents: recents,
+            tempFileService: TempFileService(),
+            transferStore: transferStore
+        )
+
+        let favoriteID = UUID()
+        let draggedFavorite = ShelfItem(
+            id: favoriteID,
+            kind: .file,
+            path: "/tmp/pinned.pptx",
+            displayName: "pinned.pptx"
+        )
+        var successfulDrops = 0
+        let externalSource = DragSessionController(
+            contents: DragOutContents(items: [draggedFavorite], topLevelIDs: []),
+            store: shelfStore,
+            settings: settings,
+            recents: recents,
+            delivery: delivery,
+            policyExcludedItemIDs: [draggedFavorite.id],
+            keepOnShelfWhenDropped: true,
+            originatingFavoriteFolderID: favoriteID,
+            onSuccessfulDrop: { successfulDrops += 1 }
+        )
+        XCTAssertFalse(externalSource.canReorderOnShelf)
+        XCTAssertEqual(externalSource.originatingFavoriteFolderID, favoriteID)
+
+        delivery.noteDragSessionStarted()
+        externalSource.completeDrag(operation: .copy)
+        XCTAssertEqual(transferStore.dragSessionsInFlight, 0)
+        XCTAssertFalse(transferStore.hasVisibleActivity)
+        XCTAssertEqual(shelfStore.items, [shelfItem])
+        XCTAssertEqual(successfulDrops, 1)
+
+        let reorderSource = DragSessionController(
+            contents: DragOutContents(items: [draggedFavorite], topLevelIDs: []),
+            store: shelfStore,
+            settings: settings,
+            recents: recents,
+            delivery: delivery,
+            policyExcludedItemIDs: [draggedFavorite.id],
+            keepOnShelfWhenDropped: true,
+            originatingFavoriteFolderID: favoriteID,
+            onSuccessfulDrop: { successfulDrops += 1 }
+        )
+        reorderSource.acceptedByFolderCopy = true
+        delivery.noteDragSessionStarted()
+        reorderSource.completeDrag(operation: .copy)
+        XCTAssertEqual(transferStore.dragSessionsInFlight, 0)
+        XCTAssertEqual(successfulDrops, 1)
+    }
+
     private func makeStore(
         opener: (any FavoriteFolderOpening)? = nil
     ) -> FavoriteFoldersStore {

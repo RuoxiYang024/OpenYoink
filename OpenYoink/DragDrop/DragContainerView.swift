@@ -20,6 +20,21 @@ struct DragContainerDropContext {
     let location: CGPoint
     let isInternal: Bool
     let internalItems: [ShelfItem]?
+    let originatingFavoriteFolderID: UUID?
+
+    init(
+        pasteboard: NSPasteboard,
+        location: CGPoint,
+        isInternal: Bool,
+        internalItems: [ShelfItem]?,
+        originatingFavoriteFolderID: UUID? = nil
+    ) {
+        self.pasteboard = pasteboard
+        self.location = location
+        self.isInternal = isInternal
+        self.internalItems = internalItems
+        self.originatingFavoriteFolderID = originatingFavoriteFolderID
+    }
 }
 
 /// Drop hover state, driven by `DragContainerView` and rendered by
@@ -320,10 +335,12 @@ final class DragContainerView: NSView {
     }
 
     private func dropContext(_ sender: NSDraggingInfo) -> DragContainerDropContext {
-        .init(pasteboard: sender.draggingPasteboard,
-              location: CGPoint(x: sender.draggingLocation.x, y: bounds.height - sender.draggingLocation.y),
-              isInternal: sender.draggingSource != nil,
-              internalItems: (sender.draggingSource as? DragSessionController)?.itemsForFolderCopy)
+        let source = sender.draggingSource as? DragSessionController
+        return .init(pasteboard: sender.draggingPasteboard,
+                     location: CGPoint(x: sender.draggingLocation.x, y: bounds.height - sender.draggingLocation.y),
+                     isInternal: sender.draggingSource != nil,
+                     internalItems: source?.itemsForFolderCopy,
+                     originatingFavoriteFolderID: source?.originatingFavoriteFolderID)
     }
 
     /// Internal reorder follows the dragged card center rather than the mouse

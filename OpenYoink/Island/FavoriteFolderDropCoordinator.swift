@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-enum FavoriteFolderDropTarget: Equatable { case folder(UUID), addFavorite }
+enum FavoriteFolderDropTarget: Equatable { case folder(UUID), reorder(UUID), addFavorite }
 enum FavoriteFolderDropLocator {
     static func target(at point: CGPoint, tiles: [UUID: CGRect], viewport: CGRect,
                        addFrame: CGRect) -> FavoriteFolderDropTarget? {
@@ -41,9 +41,16 @@ final class FavoriteFolderDropCoordinator {
     }
     func update(_ context: DragContainerDropContext) -> Bool {
         target = nil
-        guard !isCopying else { return false }
         let hit = FavoriteFolderDropLocator.target(at: context.location, tiles: tileFrames,
                                                   viewport: viewport, addFrame: addFrame)
+        if let sourceID = context.originatingFavoriteFolderID {
+            guard case .folder(let targetID) = hit, targetID != sourceID else {
+                return false
+            }
+            target = .reorder(targetID)
+            return true
+        }
+        guard !isCopying else { return false }
         switch hit {
         case .folder(let id):
             if !folders.isUnavailable(id), folders.isCopyDestination(id), Self.hasFiles(context) {
@@ -69,6 +76,11 @@ final class FavoriteFolderDropCoordinator {
     func perform(_ context: DragContainerDropContext) -> Bool {
         guard update(context), let target else { return false }
         defer { resetTarget() }
+        if case .reorder(let destinationID) = target {
+            guard let sourceID = context.originatingFavoriteFolderID else { return false }
+            folders.move(sourceID, to: destinationID)
+            return true
+        }
         if target == .addFavorite { return folders.importFolders(from: context.pasteboard) }
         guard case .folder(let id) = target, let destination = folders.copyDestinationBookmark(for: id) else { return false }
         let sources = fileBookmarks(context)
