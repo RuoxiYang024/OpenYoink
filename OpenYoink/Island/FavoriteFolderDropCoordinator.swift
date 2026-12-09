@@ -69,7 +69,7 @@ final class FavoriteFolderDropCoordinator {
             guard !context.isInternal, folders.canImportFolders(from: context.pasteboard) else { return false }
             target = .addFavorite
             return true
-        case nil:
+        case .reorder, nil:
             return false
         }
     }
