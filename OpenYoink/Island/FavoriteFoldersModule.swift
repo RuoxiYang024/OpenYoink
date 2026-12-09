@@ -200,12 +200,20 @@ private enum FavoriteFolderError: LocalizedError {
 @MainActor
 @Observable
 final class FavoriteFoldersStore {
+    private struct RemovedEntry {
+        let index: Int
+        let item: FavoriteFolder
+    }
+
     private(set) var items: [FavoriteFolder]
     private(set) var selectedID: UUID?
     private(set) var unavailableIDs: Set<UUID> = []
     private(set) var noticeMessage: String?
     private(set) var noticeIsError = false
     private(set) var isRunning = false
+    private var lastRemoval: [RemovedEntry] = []
+
+    var canUndoRemoval: Bool { !lastRemoval.isEmpty }
 
     @ObservationIgnored private let persistence: FavoriteFoldersPersistenceController?
     @ObservationIgnored private let bookmarkService: BookmarkService
@@ -290,7 +298,8 @@ final class FavoriteFoldersStore {
 
     func remove(_ id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        items.remove(at: index)
+        let removed = items.remove(at: index)
+        lastRemoval = [RemovedEntry(index: index, item: removed)]
         unavailableIDs.remove(id)
         if selectedID == id {
             selectedID = items.indices.contains(index)
@@ -298,6 +307,40 @@ final class FavoriteFoldersStore {
                 : items.last?.id
         }
         persist()
+    }
+
+    func removeAll() {
+        guard !items.isEmpty else { return }
+        lastRemoval = items.enumerated().map { RemovedEntry(index: $0.offset, item: $0.element) }
+        items.removeAll()
+        unavailableIDs.removeAll()
+        selectedID = nil
+        noticeMessage = nil
+        persist()
+    }
+
+    @discardableResult
+    func undoLastRemoval() -> Bool {
+        guard !lastRemoval.isEmpty else { return false }
+        let pending = lastRemoval.sorted { $0.index < $1.index }
+        lastRemoval = []
+        var restored: [FavoriteFolder] = []
+        for entry in pending {
+            let item = entry.item
+            let url = URL(fileURLWithPath: item.lastKnownPath, isDirectory: item.isDirectory)
+            guard !items.contains(where: { $0.id == item.id }),
+                  duplicateID(for: url) == nil else { continue }
+            let insertionIndex = min(max(0, entry.index), items.count)
+            items.insert(item, at: insertionIndex)
+            restored.append(item)
+        }
+        guard !restored.isEmpty else { return false }
+        if selectedID == nil {
+            selectedID = restored.first?.id
+        }
+        noticeMessage = nil
+        persist()
+        return true
     }
 
     func isCopyDestination(_ id: UUID) -> Bool {

@@ -295,6 +295,47 @@ final class FavoriteFoldersModuleTests: XCTestCase {
         XCTAssertNotNil(store.noticeMessage)
     }
 
+    func testRemoveAndClearSupportSingleStepUndoWithoutDeletingOriginals() throws {
+        let first = try makeTemporaryDirectory()
+        let second = try makeTemporaryDirectory()
+        let third = try makeTemporaryDirectory()
+        let store = makeStore()
+        store.start()
+        _ = store.addFolders([first, second, third])
+        let originalIDs = store.items.map(\.id)
+        XCTAssertFalse(store.canUndoRemoval)
+
+        // Single removal supports restoring at the original index.
+        store.remove(originalIDs[1])
+        XCTAssertEqual(store.items.map(\.id), [originalIDs[0], originalIDs[2]])
+        XCTAssertTrue(store.canUndoRemoval)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+
+        XCTAssertTrue(store.undoLastRemoval())
+        XCTAssertEqual(store.items.map(\.id), originalIDs)
+        XCTAssertFalse(store.canUndoRemoval)
+        XCTAssertFalse(store.undoLastRemoval())
+
+        // Clearing all removes everything and restores full order on undo.
+        store.removeAll()
+        XCTAssertTrue(store.items.isEmpty)
+        XCTAssertNil(store.selectedID)
+        XCTAssertTrue(store.canUndoRemoval)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+
+        XCTAssertTrue(store.undoLastRemoval())
+        XCTAssertEqual(store.items.map(\.id), originalIDs)
+        XCTAssertEqual(store.selectedID, originalIDs[0])
+        XCTAssertFalse(store.canUndoRemoval)
+
+        // If the user re-adds the removed item before undoing, undo skips the duplicate.
+        store.remove(originalIDs[0])
+        _ = store.addFolders([first])
+        XCTAssertFalse(store.undoLastRemoval())
+        XCTAssertEqual(store.items.count, 3)
+        XCTAssertFalse(store.canUndoRemoval)
+    }
+
     private func makeStore(
         opener: (any FavoriteFolderOpening)? = nil
     ) -> FavoriteFoldersStore {

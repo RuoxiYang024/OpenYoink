@@ -2048,6 +2048,23 @@
         }
       }
     },
+    "Clear Quick Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Quick Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空快速访问"
+          }
+        }
+      }
+    },
     "Clear Shelf": {
       "localizations": {
         "en": {
@@ -8643,6 +8660,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除收藏"
+          }
+        }
+      }
+    },
+    "Remove from Quick Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Quick Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从快速访问移除"
           }
         }
       }

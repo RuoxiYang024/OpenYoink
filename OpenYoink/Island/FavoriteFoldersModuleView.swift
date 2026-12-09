@@ -18,6 +18,8 @@ struct FavoriteFoldersModuleView: View {
 
     @State private var addPanel: NSOpenPanel?
     @State private var isAddButtonHovering = false
+    @State private var isClearButtonHovering = false
+    @State private var isUndoButtonHovering = false
     @State private var renameTargetID: UUID?
     @State private var renameText = ""
 
@@ -104,6 +106,10 @@ struct FavoriteFoldersModuleView: View {
                         }
                     }
                     .padding(.vertical, 1)
+                    .animation(
+                        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84),
+                        value: store.items.map(\.id)
+                    )
                 }
                 .scrollIndicators(.automatic)
                 .scrollBounceBehavior(.basedOnSize)
@@ -186,6 +192,34 @@ struct FavoriteFoldersModuleView: View {
                     .foregroundStyle(.white.opacity(0.48))
             }
             Spacer(minLength: 4)
+            if store.canUndoRemoval {
+                headerActionButton(
+                    symbol: "arrow.uturn.backward",
+                    size: 24,
+                    iconSize: 10.5,
+                    isHovering: $isUndoButtonHovering,
+                    isDestructive: false,
+                    label: "Undo Remove",
+                    identifier: "favorites.undoRemoval"
+                ) {
+                    onInteract?()
+                    _ = store.undoLastRemoval()
+                }
+            }
+            if !store.items.isEmpty {
+                headerActionButton(
+                    symbol: "xmark.bin",
+                    size: 24,
+                    iconSize: 10.5,
+                    isHovering: $isClearButtonHovering,
+                    isDestructive: true,
+                    label: "Clear Quick Access",
+                    identifier: "favorites.clear"
+                ) {
+                    onInteract?()
+                    store.removeAll()
+                }
+            }
             Button(action: chooseFolders) {
                 Image(systemName: "plus")
                     .font(.system(size: 10.5, weight: .bold))
@@ -203,6 +237,47 @@ struct FavoriteFoldersModuleView: View {
             .help(Text("Add files or folders"))
         }
         .frame(height: 24)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.canUndoRemoval)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.items.isEmpty)
+    }
+
+    private func headerActionButton(
+        symbol: String,
+        size: CGFloat,
+        iconSize: CGFloat,
+        isHovering: Binding<Bool>,
+        isDestructive: Bool,
+        label: LocalizedStringKey,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            isHovering.wrappedValue = false
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: .semibold))
+                .foregroundStyle(
+                    isDestructive && isHovering.wrappedValue
+                        ? Color.red.opacity(0.95)
+                        : Color.white.opacity(isHovering.wrappedValue ? 0.92 : 0.60)
+                )
+                .frame(width: size, height: size)
+                .background {
+                    Circle().fill(
+                        isDestructive && isHovering.wrappedValue
+                            ? Color.red.opacity(0.18)
+                            : Color.white.opacity(isHovering.wrappedValue ? 0.14 : 0.07)
+                    )
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering.wrappedValue = $0 }
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier(identifier)
+        .help(Text(label))
+        .transition(.opacity.combined(with: .scale(scale: 0.85)))
     }
 
     private var fullHeader: some View {
@@ -212,35 +287,67 @@ struct FavoriteFoldersModuleView: View {
             systemImage: "folder"
         )
         .overlay(alignment: .trailing) {
-            Button(action: chooseFolders) {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 30, height: 30)
-                    .background {
-                        Circle()
-                            .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.9))
-                            .overlay {
-                                Circle()
-                                    .strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
-                            }
-                            .shadow(
-                                color: Color.accentColor.opacity(isAddButtonHovering ? 0.45 : 0.3),
-                                radius: isAddButtonHovering ? 6 : 4,
-                                y: 2
-                            )
+            HStack(spacing: 6) {
+                if store.canUndoRemoval {
+                    headerActionButton(
+                        symbol: "arrow.uturn.backward",
+                        size: 28,
+                        iconSize: 11.5,
+                        isHovering: $isUndoButtonHovering,
+                        isDestructive: false,
+                        label: "Undo Remove",
+                        identifier: "favorites.undoRemoval"
+                    ) {
+                        onInteract?()
+                        _ = store.undoLastRemoval()
                     }
-                    .contentShape(Circle())
-                    .scaleEffect(isAddButtonHovering ? 1.06 : 1)
+                }
+                if !store.items.isEmpty {
+                    headerActionButton(
+                        symbol: "xmark.bin",
+                        size: 28,
+                        iconSize: 11.5,
+                        isHovering: $isClearButtonHovering,
+                        isDestructive: true,
+                        label: "Clear Quick Access",
+                        identifier: "favorites.clear"
+                    ) {
+                        onInteract?()
+                        store.removeAll()
+                    }
+                }
+                Button(action: chooseFolders) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 30, height: 30)
+                        .background {
+                            Circle()
+                                .fill(Color.accentColor.opacity(isAddButtonHovering ? 1 : 0.9))
+                                .overlay {
+                                    Circle()
+                                        .strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
+                                }
+                                .shadow(
+                                    color: Color.accentColor.opacity(isAddButtonHovering ? 0.45 : 0.3),
+                                    radius: isAddButtonHovering ? 6 : 4,
+                                    y: 2
+                                )
+                        }
+                        .contentShape(Circle())
+                        .scaleEffect(isAddButtonHovering ? 1.06 : 1)
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isAddButtonHovering = hovering
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14),
+                           value: isAddButtonHovering)
+                .accessibilityLabel(Text("Add files or folders"))
+                .help(Text("Add files or folders"))
             }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                isAddButtonHovering = hovering
-            }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14),
-                       value: isAddButtonHovering)
-            .accessibilityLabel(Text("Add files or folders"))
-            .help(Text("Add files or folders"))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.canUndoRemoval)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.items.isEmpty)
         }
     }
 
@@ -317,6 +424,7 @@ private struct FavoriteFolderTile: View {
     @Environment(\.quickLookCoordinator) private var quickLookCoordinator
 
     @State private var isHovering = false
+    @State private var isRemoveHovering = false
     @State private var activePanel: NSOpenPanel?
 
     let item: FavoriteFolder
@@ -357,13 +465,6 @@ private struct FavoriteFolderTile: View {
         .background(tileBackground)
         .overlay(tileBorder)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .onHover { hovering in
-            if reduceMotion {
-                isHovering = hovering
-            } else {
-                withAnimation(.easeOut(duration: 0.13)) { isHovering = hovering }
-            }
-        }
         .onTapGesture(count: 2) {
             onInteract?()
             store.select(item.id)
@@ -383,13 +484,65 @@ private struct FavoriteFolderTile: View {
             store.move(sourceID, before: item.id)
             return true
         }
+        .overlay(alignment: .topTrailing) { removeButton }
+        .onHover { hovering in
+            if reduceMotion {
+                isHovering = hovering
+            } else {
+                withAnimation(.easeOut(duration: 0.13)) { isHovering = hovering }
+            }
+            if !hovering { isRemoveHovering = false }
+        }
         .contextMenu { contextMenu }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(item.displayName))
         .accessibilityValue(Text(isUnavailable ? "Unavailable" : item.parentDisplayName))
         .accessibilityHint(Text("Double-click to open"))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityActions {
+            Button("Remove from Quick Access") {
+                onInteract?()
+                store.remove(item.id)
+            }
+        }
         .help(Text(item.lastKnownPath))
+    }
+
+    private var removeButton: some View {
+        let size: CGFloat = isCompact ? 18 : 22
+        return Button {
+            onInteract?()
+            store.remove(item.id)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: isCompact ? 7.5 : 8, weight: .bold))
+                .foregroundStyle(isRemoveHovering ? Color.white : Color.white.opacity(0.76))
+                .frame(width: size, height: size)
+                .background {
+                    Circle().fill(
+                        isRemoveHovering
+                            ? Color.red.opacity(0.85)
+                            : Color.black.opacity(0.78)
+                    )
+                }
+                .overlay {
+                    Circle().strokeBorder(
+                        isRemoveHovering
+                            ? Color.red.opacity(0.45)
+                            : Color.white.opacity(0.16),
+                        lineWidth: 0.5
+                    )
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(isCompact ? 3 : 4)
+        .opacity(isHovering ? 1 : 0)
+        .allowsHitTesting(isHovering)
+        .onHover { isRemoveHovering = $0 }
+        .help(Text("Remove from Quick Access"))
+        .accessibilityLabel(Text("Remove from Quick Access"))
+        .accessibilityIdentifier("favorites.item.\(item.id.uuidString).remove")
     }
 
     private var tileBackground: some View {

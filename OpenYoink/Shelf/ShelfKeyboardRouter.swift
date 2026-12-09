@@ -177,6 +177,9 @@ final class ShelfKeyboardRouter {
             collapseIsland(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             return true
         }
+        if modifiers == .command && key == "z" {
+            return favoriteFoldersStore.undoLastRemoval()
+        }
         guard modifiers.isEmpty else { return false }
         let columnCount = FavoriteFoldersModuleView.columnCount(
             usesWideGrid: IslandGeometryResolver.foldersUseWideGrid(
