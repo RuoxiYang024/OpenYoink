@@ -135,7 +135,7 @@ enum PasteboardTypes {
     /// Types the main chain or a dedicated branch handles, excluded from generic
     /// materialization (HTML/RTF, plain text, URL, file URL, uri-list).
     static let handledElsewhereTypes: [NSPasteboard.PasteboardType] =
-        [fileURL, legacyFilenames, url, uriList] + textTypes + filePromiseTypes
+        [fileURL, url, uriList] + textTypes + filePromiseTypes
 
     /// Extensions for known types without `preferredFilenameExtension`
     /// (calendar-event, email-message), which targets like Calendar and Mail

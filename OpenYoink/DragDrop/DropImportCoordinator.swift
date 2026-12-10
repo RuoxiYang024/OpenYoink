@@ -1,5 +1,4 @@
 import AppKit
-import Darwin
 import OSLog
 import UniformTypeIdentifiers
 
@@ -45,10 +44,6 @@ final class DropImportCoordinator {
 
     var isActiveTutorialToken: (@MainActor (String) -> Bool)?
     var onTutorialItemsImported: (@MainActor (String, [ShelfItem]) -> Void)?
-    /// Hook for tests; production checks whether a dropped file resides inside
-    /// another app's sandbox/group container (`~/Library/Containers/...` or
-    /// `~/Library/Group Containers/...`) and therefore must be copied locally.
-    var shouldForceMaterializeURL: (URL) -> Bool = { DropImportCoordinator.isInForeignAppContainer($0) }
 
     private let bookmarkService: BookmarkService
 
@@ -214,23 +209,9 @@ final class DropImportCoordinator {
         // 2. File URLs (Finder files and folders, other apps' file representations).
         // Cut/move-to-Trash on drop is intentionally disabled: always reference originals.
         if PasteboardTypes.supports(.fileURL, types: types) {
-            let outcome = fileURLItems(from: pasteboard)
-            let warning = unreadableDropNotice(for: outcome.unreadableNames)
-            if !outcome.items.isEmpty {
-                if let warning {
-                    noticeCenter.show(warning)
-                }
-                return DropImportResult(items: outcome.items, pendingMaterializations: 0)
-            }
-            if let warning {
-                // If an image representation is also on the pasteboard (e.g. a chat
-                // app dragging an unreadable container image alongside TIFF/PNG),
-                // let branch 3 materialize the bitmap; otherwise surface the error
-                // instead of falling through to generic .dat materialization.
-                if PasteboardTypes.preferredImageType(in: types) == nil {
-                    noticeCenter.show(warning)
-                    return .unhandled
-                }
+            let items = fileURLItems(from: pasteboard)
+            if !items.isEmpty {
+                return DropImportResult(items: items, pendingMaterializations: 0)
             }
         }
 
@@ -488,303 +469,51 @@ final class DropImportCoordinator {
     // MARK: - fileURL
 
     /// Maximum regular-file size copied into managed storage when macOS refuses
-    /// security-scoped bookmarks or when a file comes from another app's
-    /// ephemeral sandbox container (e.g. WeChat's `temp/drag/`).
+    /// both read-write and read-only security-scoped bookmarks for a dropped file
+    /// (for example transient files from another sandboxed app container).
     private static let unbookmarkableCopyLimitBytes: Int64 = 512 * 1024 * 1024
 
-    enum FileMaterializationOutcome: Equatable {
-        case materialized(ShelfItem)
-        case skipped
-        case permissionDenied(Int32)
-        case failed(String)
-    }
-
-    private struct FileURLImportOutcome {
-        var items: [ShelfItem] = []
-        var unreadableNames: [String] = []
-    }
-
-    /// Returns true when `url` resides inside another app's sandbox or group
-    /// container (`.../Library/Containers/<other-bundle>/Data/...` or
-    /// `.../Library/Group Containers/<group>/...`). Files dragged out of foreign
-    /// containers (such as WeChat's `temp/drag/`) are ephemeral and often lose
-    /// cross-sandbox readability after the drop gesture ends, so they must be
-    /// copied into OpenYoink's own managed storage during the drop.
-    nonisolated static func isInForeignAppContainer(
-        _ url: URL,
-        ownBundleIdentifier: String? = Bundle.main.bundleIdentifier,
-        homeDirectoryPath: String = NSHomeDirectory()
-    ) -> Bool {
-        let pathURL = (url as NSURL).filePathURL ?? url
-        let components = pathURL.standardizedFileURL.pathComponents
-        guard let containerName = sandboxContainerName(in: components) else {
-            return false
-        }
-        if let ownBundleIdentifier, !ownBundleIdentifier.isEmpty,
-           containerName == ownBundleIdentifier {
-            return false
-        }
-        let homeComponents = URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
-            .standardizedFileURL.pathComponents
-        if let ownContainerName = sandboxContainerName(in: homeComponents),
-           containerName == ownContainerName {
-            return false
-        }
-        return true
-    }
-
-    private nonisolated static func sandboxContainerName(in pathComponents: [String]) -> String? {
-        guard let libraryIndex = pathComponents.firstIndex(of: "Library") else {
-            return nil
-        }
-        if libraryIndex + 3 < pathComponents.count,
-           pathComponents[libraryIndex + 1] == "Containers",
-           pathComponents[libraryIndex + 3] == "Data" {
-            let name = pathComponents[libraryIndex + 2]
-            return name.isEmpty ? nil : name
-        }
-        if libraryIndex + 2 < pathComponents.count,
-           pathComponents[libraryIndex + 1] == "Group Containers" {
-            let name = pathComponents[libraryIndex + 2]
-            return name.isEmpty ? nil : name
-        }
-        return nil
-    }
-
-    private func fileURLItems(from pasteboard: NSPasteboard) -> FileURLImportOutcome {
-        var outcome = FileURLImportOutcome()
-        let declaredTypes = (pasteboard.types ?? []).map(\.rawValue)
-
-        for url in pasteboard.fileURLs() {
-            let pathURL = (url as NSURL).filePathURL ?? url
-            let displayName = pathURL.lastPathComponent.isEmpty
-                ? String(localized: "Dropped Item")
-                : pathURL.lastPathComponent
-            let inForeignContainer = shouldForceMaterializeURL(pathURL)
-
-            if inForeignContainer {
-                switch materializeExternalFile(url) {
-                case .materialized(let copied):
-                    outcome.items.append(copied)
-                    continue
-                case .permissionDenied(let err):
-                    logger.error("Foreign container drop denied for \(displayName, privacy: .public) (errno=\(err), types=\(declaredTypes, privacy: .public))")
-                    let fallback = Self.makeFileBackedItem(
-                        for: url,
-                        displayName: displayName,
-                        bookmarkService: bookmarkService,
-                        logger: logger
-                    )
-                    if fallback.bookmark != nil {
-                        outcome.items.append(fallback)
-                    } else {
-                        outcome.unreadableNames.append(displayName)
-                    }
-                    continue
-                case .failed(let reason):
-                    logger.error("Foreign container materialization failed for \(displayName, privacy: .public) (\(reason, privacy: .public), types=\(declaredTypes, privacy: .public))")
-                    let fallback = Self.makeFileBackedItem(
-                        for: url,
-                        displayName: displayName,
-                        bookmarkService: bookmarkService,
-                        logger: logger
-                    )
-                    if fallback.bookmark != nil {
-                        outcome.items.append(fallback)
-                    } else {
-                        outcome.unreadableNames.append(displayName)
-                    }
-                    continue
-                case .skipped:
-                    break
-                }
-            }
-
+    private func fileURLItems(from pasteboard: NSPasteboard) -> [ShelfItem] {
+        pasteboard.fileURLs().map { url in
             let item = Self.makeFileBackedItem(
                 for: url,
-                displayName: displayName,
+                displayName: url.lastPathComponent,
                 bookmarkService: bookmarkService,
                 logger: logger
             )
-            if item.bookmark != nil || inForeignContainer {
-                outcome.items.append(item)
-                continue
-            }
-
-            switch materializeExternalFile(url) {
-            case .materialized(let copied):
-                outcome.items.append(copied)
-            case .permissionDenied(let err):
-                logger.error("Unbookmarkable file drop denied for \(displayName, privacy: .public) (errno=\(err), types=\(declaredTypes, privacy: .public))")
-                outcome.unreadableNames.append(displayName)
-            case .failed(let reason):
-                logger.error("Unbookmarkable file materialization failed for \(displayName, privacy: .public) (\(reason, privacy: .public), types=\(declaredTypes, privacy: .public))")
-                outcome.items.append(item)
-            case .skipped:
-                outcome.items.append(item)
-            }
+            guard item.bookmark == nil else { return item }
+            return materializeUnbookmarkableFileIfReadable(url) ?? item
         }
-        return outcome
     }
 
-    private func unreadableDropNotice(for names: [String]) -> String? {
-        guard !names.isEmpty else { return nil }
-        if names.count == 1, let first = names.first {
-            return String(localized: "Couldn't read \"\(first)\" from the source app due to sandbox permissions. Copy it or drag it to Finder first.")
-        }
-        return String(localized: "Couldn't read \(names.count) files from the source app due to sandbox permissions. Copy them or drag them to Finder first.")
-    }
-
-    /// Streams a dropped file (including symlinks pointing to regular files)
-    /// into OpenYoink's managed directory with its original filename preserved.
-    ///
-    /// Using POSIX `open` + `fstat` + chunked `read`/`write` instead of
-    /// `URLResourceKey.isRegularFileKey` and `FileManager.copyItem` ensures:
-    /// 1. Symlinks staged by apps like WeChat (`temp/drag/...`) are followed
-    ///    and materialized as real regular files instead of being skipped or
-    ///    shallow-copied as broken symlinks;
-    /// 2. Cross-sandbox extended attribute (`xattr`) / ACL copy failures inside
-    ///    `copyfile(3)` cannot abort an otherwise readable file import.
-    func materializeExternalFile(_ url: URL) -> FileMaterializationOutcome {
-        let pathURL = (url as NSURL).filePathURL ?? url
-        guard !pathURL.isContained(in: tempFileService.directoryURL, resolvingSymlinks: false) else {
-            return .skipped
-        }
-        let startedOriginal = url.startAccessingSecurityScopedResource()
+    private func materializeUnbookmarkableFileIfReadable(_ url: URL) -> ShelfItem? {
+        guard !url.isContained(in: tempFileService.directoryURL) else { return nil }
+        let started = url.startAccessingSecurityScopedResource()
         defer {
-            if startedOriginal {
+            if started {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        let displayName = pathURL.lastPathComponent.isEmpty
-            ? String(localized: "Dropped Item")
-            : pathURL.lastPathComponent
-
-        var fd = Darwin.open(pathURL.path, O_RDONLY | O_CLOEXEC)
-        var openErrno: Int32 = fd < 0 ? errno : 0
-        var startedResolved = false
-        let resolvedURL = pathURL.resolvingSymlinksInPath()
-        defer {
-            if startedResolved {
-                resolvedURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        if fd < 0 && resolvedURL.path != pathURL.path {
-            startedResolved = resolvedURL.startAccessingSecurityScopedResource()
-            fd = Darwin.open(resolvedURL.path, O_RDONLY | O_CLOEXEC)
-            if fd < 0 {
-                openErrno = errno
-            }
-        }
-        guard fd >= 0 else {
-            logger.warning("Failed to open external file \(displayName, privacy: .public) at \(pathURL.path, privacy: .public): errno=\(openErrno)")
-            if openErrno == EPERM || openErrno == EACCES {
-                return .permissionDenied(openErrno)
-            }
-            return .failed("open errno=\(openErrno)")
-        }
-        defer { Darwin.close(fd) }
-
-        var fileStat = stat()
-        guard Darwin.fstat(fd, &fileStat) == 0 else {
-            let err = errno
-            logger.warning("fstat failed for \(displayName, privacy: .public): errno=\(err)")
-            return .failed("fstat errno=\(err)")
-        }
-        let fileType = fileStat.st_mode & S_IFMT
-        guard fileType == S_IFREG else {
-            return .skipped
-        }
-        let expectedSize = Int64(fileStat.st_size)
-        guard expectedSize >= 0, expectedSize <= Self.unbookmarkableCopyLimitBytes else {
-            logger.warning("Skipping materialization for oversized file \(displayName, privacy: .public) (\(expectedSize) bytes)")
-            return .skipped
-        }
-
-        let destination: URL
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values?.isRegularFile == true,
+              FileManager.default.isReadableFile(atPath: url.path) else { return nil }
+        let fileSize = Int64(values?.fileSize ?? 0)
+        guard fileSize <= Self.unbookmarkableCopyLimitBytes else { return nil }
         do {
-            destination = try tempFileService.uniquePreservingFilenameURL(suggestedName: displayName)
+            let destination = try tempFileService.uniquePreservingFilenameURL(
+                suggestedName: url.lastPathComponent
+            )
+            try FileManager.default.copyItem(at: url, to: destination)
+            return Self.makeFileBackedItem(
+                for: destination,
+                displayName: url.lastPathComponent,
+                bookmarkService: bookmarkService,
+                logger: logger
+            )
         } catch {
-            logger.warning("Failed to allocate managed destination for \(displayName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return .failed(error.localizedDescription)
+            logger.warning("Failed fallback materialization for unbookmarkable file \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
         }
-
-        let outFD = Darwin.open(
-            destination.path,
-            O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
-            S_IRUSR | S_IWUSR
-        )
-        guard outFD >= 0 else {
-            let err = errno
-            try? tempFileService.removeMaterializedFile(at: destination)
-            logger.warning("Failed to create managed copy for \(displayName, privacy: .public): errno=\(err)")
-            return .failed("create errno=\(err)")
-        }
-
-        var copyError: String?
-        do {
-            defer { Darwin.close(outFD) }
-            let chunkSize = 256 * 1024
-            var buffer = [UInt8](repeating: 0, count: chunkSize)
-            var totalWritten: Int64 = 0
-            readLoop: while true {
-                let bytesRead: Int = buffer.withUnsafeMutableBytes { rawBuffer in
-                    guard let base = rawBuffer.baseAddress else { return -1 }
-                    while true {
-                        let count = Darwin.read(fd, base, chunkSize)
-                        if count < 0 && errno == EINTR { continue }
-                        return count
-                    }
-                }
-                if bytesRead == 0 {
-                    break readLoop
-                }
-                if bytesRead < 0 {
-                    copyError = "read errno=\(errno)"
-                    break readLoop
-                }
-                totalWritten += Int64(bytesRead)
-                if totalWritten > Self.unbookmarkableCopyLimitBytes {
-                    copyError = "exceeded size limit"
-                    break readLoop
-                }
-                let writeFailed: Bool = buffer.withUnsafeBytes { rawBuffer in
-                    guard let base = rawBuffer.baseAddress else { return true }
-                    var offset = 0
-                    while offset < bytesRead {
-                        let written = Darwin.write(outFD, base.advanced(by: offset), bytesRead - offset)
-                        if written < 0 {
-                            if errno == EINTR { continue }
-                            copyError = "write errno=\(errno)"
-                            return true
-                        }
-                        if written == 0 {
-                            copyError = "short write"
-                            return true
-                        }
-                        offset += written
-                    }
-                    return false
-                }
-                if writeFailed {
-                    break readLoop
-                }
-            }
-        }
-
-        if let copyError {
-            try? tempFileService.removeMaterializedFile(at: destination)
-            logger.warning("Failed streaming copy for \(displayName, privacy: .public): \(copyError, privacy: .public)")
-            return .failed(copyError)
-        }
-
-        let materialized = Self.makeFileBackedItem(
-            for: destination,
-            displayName: displayName,
-            bookmarkService: bookmarkService,
-            logger: logger
-        )
-        return .materialized(materialized)
     }
 
     private func scheduleCutMovedItems(
