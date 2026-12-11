@@ -10,6 +10,7 @@ final class DropImportCoordinatorTests: XCTestCase {
     private struct Context {
         let bookmarkService = BookmarkService()
         let tempFileService: TempFileService
+        let notices = ShelfNoticeModel()
         let coordinator: DropImportCoordinator
         var temporaryURLs: [URL] = []
 
@@ -17,7 +18,11 @@ final class DropImportCoordinatorTests: XCTestCase {
             let materializedDir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("OpenYoinkTests-Materialized-\(UUID().uuidString)", isDirectory: true)
             tempFileService = TempFileService(directoryURL: materializedDir)
-            coordinator = DropImportCoordinator(bookmarkService: bookmarkService, tempFileService: tempFileService)
+            coordinator = DropImportCoordinator(
+                bookmarkService: bookmarkService,
+                tempFileService: tempFileService,
+                noticeCenter: notices
+            )
             temporaryURLs.append(materializedDir)
         }
 
@@ -130,6 +135,154 @@ final class DropImportCoordinatorTests: XCTestCase {
         let result = context.coordinator.importItems(from: pasteboard, onAsyncItemReady: ignoringAsyncItems())
 
         XCTAssertEqual(result.items.map(\.displayName), [first.lastPathComponent, second.lastPathComponent])
+    }
+
+    func testIsInForeignAppContainer_detectsForeignContainersAndIgnoresOwnAndLocalPaths() {
+        let ownHome = "/Users/tester"
+        let wechatDrag = URL(fileURLWithPath: "/Users/tester/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/u/temp/drag/报告.docx")
+        let groupContainer = URL(fileURLWithPath: "/Users/tester/Library/Group Containers/5A4RE8SF68.com.tencent.xinWeChat/Message/Temp/报告.docx")
+        let ownLegacyContainer = URL(fileURLWithPath: "/Users/tester/Library/Containers/com.weijue.OpenYoink/Data/tmp/notes.txt")
+        let ownAppSupport = URL(fileURLWithPath: "/Users/tester/Library/Application Support/OpenYoink/Materialized/abc/报告.docx")
+        let desktopFile = URL(fileURLWithPath: "/Users/tester/Desktop/报告.docx")
+        let fakeNested = URL(fileURLWithPath: "/Users/tester/Documents/Library/Containers/报告.docx")
+
+        XCTAssertTrue(DropImportCoordinator.isInForeignAppContainer(
+            wechatDrag,
+            ownBundleIdentifier: "com.weijue.OpenYoink",
+            homeDirectoryPath: ownHome
+        ))
+        XCTAssertTrue(DropImportCoordinator.isInForeignAppContainer(
+            groupContainer,
+            ownBundleIdentifier: "com.weijue.OpenYoink",
+            homeDirectoryPath: ownHome
+        ))
+        XCTAssertFalse(DropImportCoordinator.isInForeignAppContainer(
+            ownLegacyContainer,
+            ownBundleIdentifier: "com.weijue.OpenYoink",
+            homeDirectoryPath: ownHome
+        ))
+        XCTAssertFalse(DropImportCoordinator.isInForeignAppContainer(
+            ownAppSupport,
+            ownBundleIdentifier: "com.weijue.OpenYoink",
+            homeDirectoryPath: ownHome
+        ))
+        XCTAssertFalse(DropImportCoordinator.isInForeignAppContainer(
+            desktopFile,
+            ownBundleIdentifier: "com.weijue.OpenYoink",
+            homeDirectoryPath: ownHome
+        ))
+        XCTAssertFalse(DropImportCoordinator.isInForeignAppContainer(
+            fakeNested,
+            ownBundleIdentifier: "com.weijue.OpenYoink",
+            homeDirectoryPath: ownHome
+        ))
+    }
+
+    func testImport_foreignSymlinkDrop_materializesRealFilePreservingFilenameAndSurvivesCleanup() throws {
+        var context = makeContext()
+        defer { context.cleanup() }
+        let stagingDir = try makeTempDirectory(in: &context)
+        let targetFile = stagingDir.appendingPathComponent("hashed-storage-blob")
+        let payload = Data("wechat docx payload".utf8)
+        try payload.write(to: targetFile)
+
+        let symlinkURL = stagingDir.appendingPathComponent("党校培训学习总结.docx")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: targetFile)
+
+        context.coordinator.shouldForceMaterializeURL = {
+            $0.lastPathComponent == symlinkURL.lastPathComponent
+        }
+
+        let pasteboard = makePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.writeObjects([symlinkURL as NSURL])
+
+        let result = context.coordinator.importItems(from: pasteboard, onAsyncItemReady: ignoringAsyncItems())
+        let item = try XCTUnwrap(result.items.only)
+
+        // Simulate WeChat cleaning up temp/drag/ immediately after the drop.
+        try FileManager.default.removeItem(at: symlinkURL)
+        try FileManager.default.removeItem(at: targetFile)
+
+        XCTAssertEqual(item.kind, .file)
+        XCTAssertEqual(item.displayName, "党校培训学习总结.docx")
+        XCTAssertNotNil(item.bookmark)
+        let materializedPath = try XCTUnwrap(item.path)
+        let materializedURL = URL(fileURLWithPath: materializedPath)
+        XCTAssertTrue(materializedURL.isContained(in: context.tempFileService.directoryURL))
+        XCTAssertEqual(materializedURL.lastPathComponent, "党校培训学习总结.docx")
+
+        let values = try materializedURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        XCTAssertEqual(values.isRegularFile, true)
+        XCTAssertEqual(values.isSymbolicLink, false)
+        XCTAssertEqual(try Data(contentsOf: materializedURL), payload)
+
+        let refreshed = ItemAvailabilityResolver.refresh(item, bookmarkService: context.bookmarkService)
+        XCTAssertEqual(refreshed.item.availability, .available)
+
+        let writer = DragPayloadBuilder.makePasteboardWriter(for: item, bookmarkService: context.bookmarkService)
+        XCTAssertTrue(writer is NSURL)
+        XCTAssertEqual((writer as? NSURL)?.lastPathComponent, "党校培训学习总结.docx")
+    }
+
+    func testImport_unreadableForeignFile_skipsGhostItemAndShowsPermissionNotice() throws {
+        var context = makeContext()
+        defer { context.cleanup() }
+        let fileURL = try makeTempFile(in: &context, named: "secret.docx")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: fileURL.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path) }
+
+        context.coordinator.shouldForceMaterializeURL = {
+            $0.lastPathComponent == fileURL.lastPathComponent
+        }
+
+        let pasteboard = makePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.declareTypes([PasteboardTypes.legacyFilenames], owner: nil)
+        pasteboard.setPropertyList([fileURL.path], forType: PasteboardTypes.legacyFilenames)
+
+        let result = context.coordinator.importItems(from: pasteboard, onAsyncItemReady: ignoringAsyncItems())
+
+        XCTAssertFalse(result.handled)
+        XCTAssertTrue(result.items.isEmpty)
+        XCTAssertEqual(result.pendingMaterializations, 0)
+        let notice = try XCTUnwrap(context.notices.message)
+        XCTAssertTrue(notice.contains("secret.docx"))
+    }
+
+    func testImport_unreadableForeignImageWithBitmapFallback_materializesPNG() async throws {
+        var context = makeContext()
+        defer { context.cleanup() }
+        let imageFileURL = try makeTempFile(in: &context, named: "chat.png")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: imageFileURL.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: imageFileURL.path) }
+
+        context.coordinator.shouldForceMaterializeURL = {
+            $0.lastPathComponent == imageFileURL.lastPathComponent
+        }
+
+        let pngData = try makePNGData()
+        let pasteboard = makePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.declareTypes([.fileURL, .png], owner: nil)
+        pasteboard.setString(imageFileURL.absoluteString, forType: .fileURL)
+        pasteboard.setData(pngData, forType: .png)
+
+        let itemReady = expectation(description: "bitmap fallback materialized")
+        var received: ShelfItem?
+        let result = context.coordinator.importItems(from: pasteboard) { item in
+            received = item
+            itemReady.fulfill()
+        }
+
+        XCTAssertTrue(result.items.isEmpty)
+        XCTAssertEqual(result.pendingMaterializations, 1)
+        await fulfillment(of: [itemReady], timeout: 5)
+
+        let item = try XCTUnwrap(received)
+        XCTAssertEqual(item.kind, .image)
+        XCTAssertNotNil(item.bookmark)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: XCTUnwrap(item.path))), pngData)
     }
 
     func testTutorialTokenAllowsOnlyCurrentInternalSessionAndReportsRealImportedItem() throws {

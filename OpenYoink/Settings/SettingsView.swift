@@ -659,7 +659,7 @@ private struct AboutSettingsTab: View {
             }
 
             Section("Acknowledgments") {
-                Text("Open-Yoink is an independent clean-room implementation crafted for macOS. This slim build runs fully offline inside the App Sandbox with no bundled third-party frameworks.")
+                Text("Open-Yoink is an independent clean-room implementation crafted for macOS. This slim personal build runs fully offline with App Sandbox disabled and no bundled third-party frameworks.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

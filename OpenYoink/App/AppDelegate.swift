@@ -2,7 +2,15 @@ import AppKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let services = AppServices()
+    let services: AppServices
+
+    override init() {
+        if !AppPaths.isUITesting && !AppPaths.isRunningTests {
+            SandboxContainerMigrator.migrateIfNeeded()
+        }
+        self.services = AppServices()
+        super.init()
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         if AppPaths.isUITesting {

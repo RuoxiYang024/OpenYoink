@@ -55,11 +55,7 @@ final class CutMoveService: Sendable {
             directoryURL: tempFileService.directoryURL.deletingLastPathComponent()
         )
 
-        self.containerURL = containerURL
-            ?? AppPaths.applicationSupport()  // <Data>/Library/Application Support/OpenYoink
-                .deletingLastPathComponent()        // <Data>/Library/Application Support
-                .deletingLastPathComponent()        // <Data>/Library
-                .deletingLastPathComponent()        // <Data>
+        self.containerURL = containerURL ?? AppPaths.appOwnedRoot()
         if let trashOriginal {
             self.trashOriginal = { url in
                 try trashOriginal(url)

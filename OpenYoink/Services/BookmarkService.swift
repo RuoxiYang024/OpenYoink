@@ -52,14 +52,18 @@ enum BookmarkError: LocalizedError {
 final class BookmarkService: Sendable {
     /// Open access counts keyed by URL, guarding balanced start/stop calls.
     private let accessCounts = Mutex<[URL: Int]>([:])
+    private let isSandboxed: Bool
 
-    init() {}
+    init(isSandboxed: Bool = AppPaths.isSandboxed) {
+        self.isSandboxed = isSandboxed
+    }
 
-    /// Creates a security-scoped bookmark for a file the app can currently
-    /// access (e.g. one just dropped onto the shelf). Tries read-write first
+    /// Creates a bookmark for a file the app can currently access (e.g. one
+    /// just dropped onto the shelf). Tries security-scoped read-write first
     /// (needed for writable destinations like Quick Access folder copies), then
-    /// falls back to read-only so cross-sandbox drops (e.g. WeChat) that only
-    /// grant a read sandbox extension still receive a persistent bookmark.
+    /// security-scoped read-only, and when running outside the App Sandbox
+    /// falls back to a standard file-ID bookmark if security-scoped creation
+    /// is refused.
     func createBookmark(for url: URL) throws -> Data {
         let started = url.startAccessingSecurityScopedResource()
         defer {
@@ -81,6 +85,14 @@ final class BookmarkService: Sendable {
                     relativeTo: nil
                 )
             } catch {
+                if !isSandboxed,
+                   let plain = try? url.bookmarkData(
+                       options: [],
+                       includingResourceValuesForKeys: nil,
+                       relativeTo: nil
+                   ) {
+                    return plain
+                }
                 throw BookmarkError.creationFailed(url: url, underlying: readWriteError)
             }
         }
@@ -99,8 +111,22 @@ final class BookmarkService: Sendable {
                 bookmarkDataIsStale: &isStale
             )
             return ResolvedBookmark(url: url, isStale: isStale)
-        } catch {
-            throw BookmarkError.resolutionFailed(underlying: error)
+        } catch let securityScopeError {
+            guard !isSandboxed else {
+                throw BookmarkError.resolutionFailed(underlying: securityScopeError)
+            }
+            var plainIsStale = false
+            do {
+                let url = try URL(
+                    resolvingBookmarkData: data,
+                    options: [],
+                    relativeTo: nil,
+                    bookmarkDataIsStale: &plainIsStale
+                )
+                return ResolvedBookmark(url: url, isStale: plainIsStale)
+            } catch {
+                throw BookmarkError.resolutionFailed(underlying: securityScopeError)
+            }
         }
     }
 

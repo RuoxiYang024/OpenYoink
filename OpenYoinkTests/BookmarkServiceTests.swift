@@ -106,4 +106,44 @@ final class BookmarkServiceTests: XCTestCase {
 
         XCTAssertEqual(content, "sample content")
     }
+
+    func testResolve_plainBookmark_succeedsWhenUnsandboxedAndFailsWhenSandboxed() throws {
+        let fileURL = try makeTempFile(named: "plain.txt")
+        let plainBookmark = try fileURL.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+
+        let unsandboxedService = BookmarkService(isSandboxed: false)
+        let resolved = try unsandboxedService.resolve(plainBookmark)
+        XCTAssertEqual(normalizedPath(resolved.url), normalizedPath(fileURL))
+
+        let sandboxedService = BookmarkService(isSandboxed: true)
+        XCTAssertThrowsError(try sandboxedService.resolve(plainBookmark)) { error in
+            guard case .resolutionFailed = error as? BookmarkError else {
+                return XCTFail("expected BookmarkError.resolutionFailed, got \(error)")
+            }
+        }
+    }
+
+    func testAppOwnedRoot_returnsSupportDirectoryWhenUnsandboxedAndDataRootWhenSandboxed() {
+        let sandboxSupport = URL(
+            fileURLWithPath: "/Users/tester/Library/Containers/com.weijue.OpenYoink/Data/Library/Application Support/OpenYoink",
+            isDirectory: true
+        )
+        XCTAssertEqual(
+            AppPaths.appOwnedRoot(support: sandboxSupport, isSandboxed: true).path,
+            "/Users/tester/Library/Containers/com.weijue.OpenYoink/Data"
+        )
+
+        let unsandboxedSupport = URL(
+            fileURLWithPath: "/Users/tester/Library/Application Support/OpenYoink",
+            isDirectory: true
+        )
+        XCTAssertEqual(
+            AppPaths.appOwnedRoot(support: unsandboxedSupport, isSandboxed: false).path,
+            "/Users/tester/Library/Application Support/OpenYoink"
+        )
+    }
 }

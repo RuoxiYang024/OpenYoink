@@ -2015,6 +2015,23 @@
         }
       }
     },
+    "Clear Quick Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Quick Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空快速访问"
+          }
+        }
+      }
+    },
     "Clear Recent": {
       "extractionState": "manual",
       "localizations": {
@@ -2044,23 +2061,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除搜索"
-          }
-        }
-      }
-    },
-    "Clear Quick Access": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear Quick Access"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清空快速访问"
           }
         }
       }
@@ -2097,23 +2097,6 @@
         }
       }
     },
-    "Click is always available. Hover waits briefly before expanding.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click is always available. Hover waits briefly before expanding."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始终可以点击展开；悬停会在短暂延迟后展开。"
-          }
-        }
-      }
-    },
     "Click at the top screen edge above the Island to expand. While dragging files, hold there for the drag delay to expand; moving the cursor back inside within the collapse delay keeps it open.": {
       "extractionState": "manual",
       "localizations": {
@@ -2127,6 +2110,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在灵动岛上方的屏幕最顶边点击即可展开。拖拽文件时，触顶停留达到延迟后展开；在缓冲时长内将光标移回界面则取消缩回。"
+          }
+        }
+      }
+    },
+    "Click is always available. Hover waits briefly before expanding.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click is always available. Hover waits briefly before expanding."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终可以点击展开；悬停会在短暂延迟后展开。"
           }
         }
       }
@@ -2856,6 +2856,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法移动 %@——已改为添加引用。"
+          }
+        }
+      }
+    },
+    "Couldn't read \"%@\" from the source app. Allow OpenYoink to access data from other apps in System Settings > Privacy & Security, then drag it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read \"%@\" from the source app. Allow OpenYoink to access data from other apps in System Settings > Privacy & Security, then drag it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从来源 App 读取“%@”。请在“系统设置 > 隐私与安全性”中允许 OpenYoink 访问其他 App 数据（或完全磁盘访问权限），然后重新拖入。"
+          }
+        }
+      }
+    },
+    "Couldn't read %lld files from the source app. Allow OpenYoink to access data from other apps in System Settings > Privacy & Security, then drag them again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read %lld files from the source app. Allow OpenYoink to access data from other apps in System Settings > Privacy & Security, then drag them again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从来源 App 读取 %lld 个文件。请在“系统设置 > 隐私与安全性”中允许 OpenYoink 访问其他 App 数据（或完全磁盘访问权限），然后重新拖入。"
           }
         }
       }
@@ -7349,6 +7383,23 @@
         }
       }
     },
+    "Open-Yoink is an independent clean-room implementation crafted for macOS. This slim personal build runs fully offline with App Sandbox disabled and no bundled third-party frameworks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-Yoink is an independent clean-room implementation crafted for macOS. This slim personal build runs fully offline with App Sandbox disabled and no bundled third-party frameworks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-Yoink 是面向 macOS 的独立净室实现。本个人精简版已关闭 App Sandbox 以支持跨应用文件拖入，完全离线运行，不含任何第三方框架。"
+          }
+        }
+      }
+    },
     "OpenYoink Island": {
       "extractionState": "manual",
       "localizations": {
@@ -8664,6 +8715,22 @@
         }
       }
     },
+    "Remove Selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Selected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除所选"
+          }
+        }
+      }
+    },
     "Remove from Quick Access": {
       "extractionState": "manual",
       "localizations": {
@@ -8677,22 +8744,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从快速访问移除"
-          }
-        }
-      }
-    },
-    "Remove Selected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Selected"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除所选"
           }
         }
       }

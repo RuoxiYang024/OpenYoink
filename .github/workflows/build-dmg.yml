@@ -57,12 +57,14 @@ jobs:
             --entitlements OpenYoink/Resources/OpenYoink.entitlements \
             "$APP"
           codesign --verify --deep --strict "$APP"
-          ENT="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)"
-          echo "$ENT"
-          echo "$ENT" | grep -q "com.apple.security.app-sandbox"
-          ! echo "$ENT" | grep -q "com.apple.security.network.client"
-          ! echo "$ENT" | grep -q "com.apple.security.automation.apple-events"
-          ! echo "$ENT" | grep -q "mach-lookup"
+          ENT_PLIST="$(mktemp /tmp/openyoink-entitlements.XXXXXX.plist)"
+          trap 'rm -f "$ENT_PLIST"' EXIT
+          codesign -d --entitlements - --xml "$APP" > "$ENT_PLIST" 2>/dev/null
+          cat "$ENT_PLIST"
+          test "$(plutil -extract com.apple.security.app-sandbox raw -o - "$ENT_PLIST")" = "false"
+          ! grep -q "com.apple.security.network.client" "$ENT_PLIST"
+          ! grep -q "com.apple.security.automation.apple-events" "$ENT_PLIST"
+          ! grep -q "mach-lookup" "$ENT_PLIST"
 
       - name: Package DMG
         run: |

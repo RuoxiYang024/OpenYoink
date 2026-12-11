@@ -59,4 +59,42 @@ final class FavoriteFolderCopyServiceTests: XCTestCase {
         XCTAssertEqual(result.failed, 1)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: child.path).isEmpty)
     }
+
+    func testCopyForeignContainerSymlinkMaterializesRealRegularFilePreservingName() async throws {
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceDir = root.appendingPathComponent("foreign-temp-drag")
+        let targetDir = root.appendingPathComponent("target")
+        try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+
+        let backingFile = root.appendingPathComponent("hashed-blob")
+        let payload = Data("wechat docx bytes".utf8)
+        try payload.write(to: backingFile)
+
+        let symlink = sourceDir.appendingPathComponent("项目方案.docx")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: backingFile)
+
+        let bookmarks = BookmarkService()
+        let service = FavoriteFolderCopyService(
+            bookmarks: bookmarks,
+            shouldStreamCopyForeignSource: { $0.lastPathComponent == symlink.lastPathComponent }
+        )
+        let result = await service.copy(
+            [try bookmarks.createBookmark(for: symlink)],
+            to: try bookmarks.createBookmark(for: targetDir),
+            conflict: { _ in .keepBoth },
+            progress: { _, _ in }
+        )
+
+        try FileManager.default.removeItem(at: symlink)
+        try FileManager.default.removeItem(at: backingFile)
+
+        XCTAssertEqual(result.copied, 1)
+        let copiedURL = targetDir.appendingPathComponent("项目方案.docx")
+        let values = try copiedURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        XCTAssertEqual(values.isRegularFile, true)
+        XCTAssertEqual(values.isSymbolicLink, false)
+        XCTAssertEqual(try Data(contentsOf: copiedURL), payload)
+    }
 }
