@@ -76,12 +76,14 @@ final class FavoriteFolderCopyServiceTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: backingFile)
 
         let bookmarks = BookmarkService()
-        let service = FavoriteFolderCopyService(
-            bookmarks: bookmarks,
-            shouldStreamCopyForeignSource: { $0.lastPathComponent == symlink.lastPathComponent }
+        let service = FavoriteFolderCopyService(bookmarks: bookmarks)
+        let sourceItem = FavoriteFolderCopyService.Source(
+            bookmark: try bookmarks.createBookmark(for: symlink),
+            preferredName: symlink.lastPathComponent,
+            forceStreamCopy: true
         )
         let result = await service.copy(
-            [try bookmarks.createBookmark(for: symlink)],
+            items: [sourceItem],
             to: try bookmarks.createBookmark(for: targetDir),
             conflict: { _ in .keepBoth },
             progress: { _, _ in }

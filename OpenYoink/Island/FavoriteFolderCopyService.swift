@@ -10,6 +10,18 @@ struct FolderCopyResult: Equatable, Sendable {
 
 /// Copy to a staging directory on the target volume, then commit without overwriting.
 actor FavoriteFolderCopyService {
+    struct Source: Sendable {
+        let bookmark: Data
+        let preferredName: String?
+        let forceStreamCopy: Bool
+
+        init(bookmark: Data, preferredName: String? = nil, forceStreamCopy: Bool = false) {
+            self.bookmark = bookmark
+            self.preferredName = preferredName
+            self.forceStreamCopy = forceStreamCopy
+        }
+    }
+
     private let bookmarks: BookmarkService
     private let shouldStreamCopyForeignSource: @Sendable (URL) -> Bool
 
@@ -26,6 +38,17 @@ actor FavoriteFolderCopyService {
     func copy(_ sources: [Data], to destination: Data,
               conflict: @Sendable (String) async -> FolderCopyConflictDecision,
               progress: @Sendable (Int, Int) async -> Void) async -> FolderCopyResult {
+        await copy(
+            items: sources.map { Source(bookmark: $0) },
+            to: destination,
+            conflict: conflict,
+            progress: progress
+        )
+    }
+
+    func copy(items sources: [Source], to destination: Data,
+              conflict: @Sendable (String) async -> FolderCopyConflictDecision,
+              progress: @Sendable (Int, Int) async -> Void) async -> FolderCopyResult {
         var result = FolderCopyResult()
         let manager = FileManager()
         guard let folder = try? bookmarks.resolve(destination).url else {
@@ -38,10 +61,10 @@ actor FavoriteFolderCopyService {
             result.failed = sources.count
             return result
         }
-        for (index, data) in sources.enumerated() {
+        for (index, item) in sources.enumerated() {
             if Task.isCancelled { result.cancelled = sources.count - index; break }
             do {
-                let source = try bookmarks.resolve(data).url
+                let source = try bookmarks.resolve(item.bookmark).url
                 bookmarks.startAccessing(source)
                 defer { bookmarks.stopAccessing(source) }
                 guard Self.isSafeDestination(folder, for: source) else {
@@ -49,9 +72,14 @@ actor FavoriteFolderCopyService {
                     await progress(index + 1, sources.count)
                     continue
                 }
-                var target = folder.appendingPathComponent(source.lastPathComponent)
+                let outputName: String = if let preferred = item.preferredName, !preferred.isEmpty {
+                    URL(fileURLWithPath: preferred).lastPathComponent
+                } else {
+                    source.lastPathComponent
+                }
+                var target = folder.appendingPathComponent(outputName)
                 if Self.exists(target, manager: manager) {
-                    switch await conflict(source.lastPathComponent) {
+                    switch await conflict(outputName) {
                     case .cancel: result.cancelled = sources.count - index; return result
                     case .skip:
                         result.skipped += 1
@@ -64,8 +92,8 @@ actor FavoriteFolderCopyService {
                 let staging = folder.appendingPathComponent(".openyoink-copy-\(UUID().uuidString)", isDirectory: true)
                 try manager.createDirectory(at: staging, withIntermediateDirectories: false)
                 defer { try? manager.removeItem(at: staging) }
-                let stagedFile = staging.appendingPathComponent(source.lastPathComponent)
-                if shouldStreamCopyForeignSource(source) {
+                let stagedFile = staging.appendingPathComponent(outputName)
+                if item.forceStreamCopy || shouldStreamCopyForeignSource(source) {
                     switch DropImportCoordinator.streamCopyRegularFileFollowingSymlinks(
                         from: source,
                         to: { stagedFile },
