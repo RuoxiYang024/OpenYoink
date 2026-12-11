@@ -57,11 +57,11 @@ jobs:
             --entitlements OpenYoink/Resources/OpenYoink.entitlements \
             "$APP"
           codesign --verify --deep --strict "$APP"
-          ENT_PLIST="$(mktemp /tmp/openyoink-entitlements.XXXXXX.plist)"
+          ENT_PLIST="$(mktemp /tmp/openyoink-entitlements.XXXXXX)"
           trap 'rm -f "$ENT_PLIST"' EXIT
           codesign -d --entitlements - --xml "$APP" > "$ENT_PLIST" 2>/dev/null
           cat "$ENT_PLIST"
-          test "$(plutil -extract com.apple.security.app-sandbox raw -o - "$ENT_PLIST")" = "false"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$ENT_PLIST")" = "false"
           ! grep -q "com.apple.security.network.client" "$ENT_PLIST"
           ! grep -q "com.apple.security.automation.apple-events" "$ENT_PLIST"
           ! grep -q "mach-lookup" "$ENT_PLIST"
